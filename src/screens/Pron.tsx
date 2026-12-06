@@ -4,7 +4,7 @@ import { Button, Card, IconBtn, MicIcon, Page, Pill, SpeakerIcon, faNum, toast }
 import { CLUSTERS, PAIRS, SHADOW, STRESS, type ShadowLine } from '../data/pron'
 import { bestOf, type WordResult } from '../lib/score'
 import { browserSttSupported, listen, micErrorFa, record, speak, usVoices, type Listener, type Recording } from '../lib/speech'
-import { aiErrorFa, hasAi, transcribe } from '../lib/ai'
+import { aiErrorFa, hasAi, hasStt, transcribe } from '../lib/ai'
 import { bumpDay, getState, setState, useApp } from '../lib/store'
 
 type Tab = 'pairs' | 'stress' | 'clusters' | 'shadow'
@@ -48,7 +48,7 @@ export function SayCheck({ target, compact = false, onScore }: { target: string;
   const rec = useRef<Recording | null>(null)
   useEffect(() => { setRes(null); setMine(null) }, [target])
   useEffect(() => () => { lis.current?.stop(); rec.current?.cancel() }, [])
-  const apiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && hasAi() && !!getState().settings.sttModel)
+  const apiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
 
   const start = async () => {
     try {

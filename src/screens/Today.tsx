@@ -9,7 +9,7 @@ import { MODES } from '../data/tutor'
 
 const greet = () => {
   const h = new Date().getHours()
-  return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 17 ? 'ظهر بخیر' : 'عصر بخیر'
+  return h < 5 || h >= 21 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 17 ? 'ظهر بخیر' : 'عصر بخیر'
 }
 
 export default function Today() {
@@ -30,6 +30,16 @@ export default function Today() {
     { id: 'pron', icon: '🎯', fa: 'تمرین تلفظ و شدوینگ', sub: 'جفت‌کلمه، تکیه، تکرار هم‌زمان', done: day.pronTries >= 8, go: () => nav.setTab('pron'), mins: 5 },
   ]
   const doneCount = tasks.filter(t => t.done).length
+  const hour = new Date().getHours()
+  const night = hour >= 19 || hour < 3
+  const lastCp = s.checkpoints[s.checkpoints.length - 1]
+  const cpDue = !lastCp || (Date.now() - +new Date(lastCp.date)) / 864e5 >= 7
+  const replaceDue = s.placement && (Date.now() - +new Date(s.placement.date)) / 864e5 >= 30
+  const extras = [
+    { id: 'quiz', icon: '🌙', fa: 'آزمون شبانه', sub: day.nightQuiz ? `امشب: ${faNum(day.nightQuiz.right)} از ${faNum(day.nightQuiz.total)}` : night ? 'الان بهترین وقتش است؛ ۴ دقیقه، بعد بخواب' : 'از ساعت ۷ عصر به بعد، قبل از خواب', hot: night && !day.nightQuiz, done: !!day.nightQuiz, go: () => nav.open({ kind: 'quiz' }) },
+    { id: 'cp', icon: '📈', fa: 'چک‌پوینت هفتگی', sub: cpDue ? 'وقتش رسیده: ۳ دقیقه، پیشرفتت را عددی ببین' : `آخرین: ${faNum(lastCp!.wpm)} کلمه در دقیقه${lastCp!.band ? ` · باند ${faNum(lastCp!.band)}` : ''}`, hot: cpDue && !!s.placement, done: !cpDue, go: () => nav.open({ kind: 'checkpoint' }) },
+    { id: 'flu', icon: '⚡', fa: 'تمرین روانی ۴/۳/۲', sub: 'یک موضوع، سه بار، هر بار سریع‌تر. بدون هوش مصنوعی', hot: false, done: false, go: () => nav.open({ kind: 'fluency' }) },
+  ]
 
   return (
     <Page>
@@ -77,7 +87,7 @@ export default function Today() {
           <motion.div variants={item}>
             <Card className="border-amber/30">
               <p className="font-extrabold">معلم صوتی را روشن کن</p>
-              <p className="mt-1 text-sm leading-7 text-slate-400">برای مکالمه با هوش مصنوعی یک کلید API لازم است. سرویس‌های ایرانی مثل گیسو یا AvalAI با کارت بانکی ایرانی کار می‌کنند.</p>
+              <p className="mt-1 text-sm leading-7 text-slate-400">با یک کلید رایگان Gemini گوگل (با VPN، بدون کارت بانکی) معلم صوتی، گزارش جلسه و نمره آیلتس فعال می‌شود. راهنمای سه‌مرحله‌ای در تنظیمات است.</p>
               <Button variant="soft" className="mt-4 w-full" onClick={() => nav.open({ kind: 'settings' })}>تنظیم هوش مصنوعی</Button>
             </Card>
           </motion.div>
@@ -99,6 +109,29 @@ export default function Today() {
             )}
           </motion.button>
         ))}
+
+        <motion.p variants={item} className="px-1 pt-2 text-sm font-bold text-slate-400">آزمون‌ها و تمرین‌های ویژه</motion.p>
+        {[...extras].sort((a, b) => Number(b.hot) - Number(a.hot)).map(t => (
+          <motion.button key={t.id} variants={item} whileTap={{ scale: 0.98 }} onClick={t.go}
+            className={`glass flex w-full items-center gap-4 rounded-3xl p-4 text-right ${t.hot ? 'border-violet/40 bg-violet/10' : ''}`}>
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/6 text-2xl">{t.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold">{t.fa}</span>
+              <span className="mt-0.5 block text-sm leading-6 text-slate-400">{t.sub}</span>
+            </span>
+            {t.done ? <span className="grid h-8 w-8 place-items-center rounded-full bg-mint/80 text-ink-950">✓</span> : t.hot ? <span className="h-2.5 w-2.5 rounded-full bg-violet shadow-[0_0_12px] shadow-violet" /> : <span className="text-slate-500">‹</span>}
+          </motion.button>
+        ))}
+
+        {replaceDue && (
+          <motion.div variants={item}>
+            <Card className="border-sky/30">
+              <p className="font-extrabold">یک ماه گذشت؛ تعیین سطح دوباره</p>
+              <p className="mt-1 text-sm leading-7 text-slate-400">تست کامل را تکرار کن تا معلم با سطح جدیدت کار کند.</p>
+              <Button variant="soft" className="mt-3 w-full" onClick={() => nav.open({ kind: 'placement' })}>تست دوباره</Button>
+            </Card>
+          </motion.div>
+        )}
 
         {s.weeklyFocus && (
           <motion.div variants={item}>

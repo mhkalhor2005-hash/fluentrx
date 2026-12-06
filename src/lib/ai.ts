@@ -15,6 +15,18 @@ export const hasAi = () => {
   return !!(s.apiKey && s.baseUrl && s.chatModel)
 }
 
+/** Whether some AI speech-to-text route is configured (Groq key, Gemini audio, or a Whisper model). */
+export const hasStt = () => {
+  const s = getState().settings
+  return !!(s.groqKey || (s.provider === 'gemini' && s.apiKey) || (s.apiKey && s.baseUrl && s.sttModel))
+}
+
+// Gemini 3 and gpt-oss always "think" first: keep it short, and leave room for the thoughts in the token budget.
+const reasoningExtras = (s: { provider: string; chatModel: string }, maxTokens: number) => {
+  const thinks = s.provider === 'gemini' || /gpt-oss|gemini|o\d|qwen3/i.test(s.chatModel)
+  return thinks ? { max_tokens: maxTokens + 2048, reasoning_effort: 'low' } : { max_tokens: maxTokens }
+}
+
 const url = (base: string, path: string) => base.replace(/\/+$/, '') + path
 
 const headers = (key: string) => ({
@@ -43,7 +55,7 @@ export async function chat(messages: ChatMsg[], opts: { json?: boolean; temperat
       model: s.chatModel,
       messages,
       temperature: opts.temperature ?? 0.7,
-      max_tokens: opts.maxTokens ?? 600,
+      ...reasoningExtras(s, opts.maxTokens ?? 600),
       ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
     }),
   })
@@ -58,7 +70,7 @@ export async function* chatStream(messages: ChatMsg[], signal?: AbortSignal) {
     method: 'POST',
     headers: headers(s.apiKey),
     signal,
-    body: JSON.stringify({ model: s.chatModel, messages, temperature: 0.8, max_tokens: 400, stream: true }),
+    body: JSON.stringify({ model: s.chatModel, messages, temperature: 0.8, ...reasoningExtras(s, 400), stream: true }),
   })
   if (!r.ok || !r.body) await fail(r)
   const reader = r.body!.getReader()
@@ -88,23 +100,82 @@ export const parseJson = <T,>(text: string): T => {
   return JSON.parse(m ? m[0] : text) as T
 }
 
-export async function transcribe(blob: Blob, prompt?: string) {
-  const s = cfg()
-  if (!s.sttModel) throw new AiError('NO_STT')
+async function whisper(base: string, key: string, model: string, blob: Blob, prompt?: string) {
   const fd = new FormData()
-  const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : 'webm'
+  const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : blob.type.includes('wav') ? 'wav' : 'webm'
   fd.append('file', blob, `speech.${ext}`)
-  fd.append('model', s.sttModel)
+  fd.append('model', model)
   fd.append('language', 'en')
+  fd.append('temperature', '0')
   if (prompt) fd.append('prompt', prompt)
-  const r = await fetch(url(s.baseUrl, '/audio/transcriptions'), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${s.apiKey}` },
-    body: fd,
-  })
+  const r = await fetch(url(base, '/audio/transcriptions'), { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: fd })
   if (!r.ok) await fail(r)
   const j = await r.json()
-  return (j.text ?? '') as string
+  return ((j.text ?? '') as string).trim()
+}
+
+/** Decode any recorded audio and re-encode it as 16 kHz mono WAV, which every speech API accepts. */
+export async function toWav(blob: Blob): Promise<Blob> {
+  const AC: typeof AudioContext = (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)
+  const ctx = new AC()
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer())
+  void ctx.close()
+  const rate = 16000
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate)
+  const src = off.createBufferSource()
+  src.buffer = buf
+  src.connect(off.destination)
+  src.start()
+  const pcm = (await off.startRendering()).getChannelData(0)
+  const out = new DataView(new ArrayBuffer(44 + pcm.length * 2))
+  const w = (o: number, str: string) => [...str].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)))
+  w(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ')
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true)
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true)
+  w(36, 'data'); out.setUint32(40, pcm.length * 2, true)
+  for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true)
+  return new Blob([out], { type: 'audio/wav' })
+}
+
+const b64 = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+/**
+ * Speech to text. Order: Groq Whisper (free key) → Gemini audio understanding → the main provider's Whisper model.
+ * The transcript must keep the learner's mistakes: it is what feedback is based on.
+ */
+export async function transcribe(blob: Blob, prompt?: string) {
+  const s = getState().settings
+  if (s.groqKey) return whisper('https://api.groq.com/openai/v1', s.groqKey, 'whisper-large-v3-turbo', blob, prompt)
+  if (s.provider === 'gemini' && s.apiKey) {
+    const wav = await toWav(blob)
+    const r = await fetch(url(s.baseUrl, '/chat/completions'), {
+      method: 'POST',
+      headers: headers(s.apiKey),
+      body: JSON.stringify({
+        model: s.chatModel,
+        temperature: 0,
+        ...reasoningExtras(s, 600),
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Transcribe this English speech by a non-native speaker exactly as spoken, word for word. Keep every grammar mistake, repetition and false start; do not correct anything. Omit filler sounds like "uh". Output only the transcript, no quotes.' + (prompt ? ` Context words: ${prompt}` : '') },
+            { type: 'input_audio', input_audio: { data: await b64(wav), format: 'wav' } },
+          ],
+        }],
+      }),
+    })
+    if (!r.ok) await fail(r)
+    const j = await r.json()
+    return ((j.choices?.[0]?.message?.content ?? '') as string).trim()
+  }
+  if (!s.apiKey || !s.baseUrl) throw new AiError('NO_KEY')
+  if (!s.sttModel) throw new AiError('NO_STT')
+  return whisper(s.baseUrl, s.apiKey, s.sttModel, blob, prompt)
 }
 
 export async function aiSpeech(text: string) {
@@ -122,7 +193,7 @@ export async function listModels(baseUrl: string, apiKey: string) {
   const r = await fetch(url(baseUrl, '/models'), { headers: { Authorization: `Bearer ${apiKey}` } })
   if (!r.ok) await fail(r)
   const j = await r.json()
-  return ((j.data ?? []) as { id: string }[]).map(m => m.id).sort()
+  return ((j.data ?? []) as { id: string }[]).map(m => m.id.replace(/^models\//, '')).sort()
 }
 
 export const aiErrorFa = (e: unknown) => {
@@ -130,9 +201,10 @@ export const aiErrorFa = (e: unknown) => {
   if (m === 'NO_KEY') return 'برای این بخش اول کلید API را در «من ← تنظیمات هوش مصنوعی» وارد کن.'
   if (m === 'NO_STT') return 'سرویس انتخابی مدل تبدیل گفتار به متن ندارد.'
   if (m.startsWith('401') || m.startsWith('403')) return 'کلید API قبول نشد. کلید و آدرس سرویس را چک کن.'
+  if (m.includes('location is not supported') || m.includes('not available in your country')) return 'گوگل این منطقه را قبول نکرد. VPN را روی کشوری مثل آمریکا یا آلمان بگذار و دوباره امتحان کن.'
   if (m.startsWith('402')) return 'اعتبار حساب سرویس هوش مصنوعی تمام شده.'
   if (m.startsWith('404')) return 'مدل یا آدرس پیدا نشد. در تنظیمات «دریافت مدل‌ها» را بزن و یکی را انتخاب کن.'
-  if (m.startsWith('429')) return 'درخواست‌ها زیاد شد. چند ثانیه صبر کن.'
+  if (m.startsWith('429')) return 'سقف رایگان دقیقه‌ای پر شد. نیم دقیقه صبر کن و دوباره بزن.'
   if (m.includes('Failed to fetch') || m.includes('NetworkError')) return 'اتصال به سرویس برقرار نشد. اینترنت یا آدرس سرویس را چک کن.'
   return 'خطای سرویس هوش مصنوعی: ' + m.slice(0, 160)
 }

@@ -13,6 +13,9 @@ import Pron from './screens/Pron'
 import Me from './screens/Me'
 import Placement from './screens/Placement'
 import Settings from './screens/Settings'
+import Quiz from './screens/Quiz'
+import Checkpoint from './screens/Checkpoint'
+import Fluency from './screens/Fluency'
 
 const TABS: { id: Tab; fa: string; icon: (a: boolean) => React.ReactNode }[] = [
   { id: 'today', fa: 'امروز', icon: a => <path d={a ? 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' : 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'} /> },
@@ -30,7 +33,18 @@ export default function App() {
   useEffect(() => { setState(s => { autoFreeze(s) }) }, [])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [tab, overlay])
 
-  const nav = useMemo(() => ({ tab, setTab, open: setOverlay, close: () => setOverlay(null) }), [tab])
+  // Android back button / iOS swipe: close the open screen instead of leaving the app.
+  useEffect(() => {
+    const onPop = () => setOverlay(null)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  const nav = useMemo(() => ({
+    tab,
+    setTab,
+    open: (o: Overlay) => { if (o && !history.state?.ov) history.pushState({ ov: 1 }, ''); setOverlay(o) },
+    close: () => { if (history.state?.ov) history.back(); else setOverlay(null) },
+  }), [tab])
 
   return (
     <NavCtx.Provider value={nav}>
@@ -44,6 +58,9 @@ export default function App() {
             {overlay?.kind === 'placement' ? <Placement key="placement" />
               : overlay?.kind === 'talk' ? <Talk key={'talk' + overlay.modeId} modeId={overlay.modeId} />
               : overlay?.kind === 'settings' ? <Settings key="settings" />
+              : overlay?.kind === 'quiz' ? <Quiz key="quiz" />
+              : overlay?.kind === 'checkpoint' ? <Checkpoint key="checkpoint" />
+              : overlay?.kind === 'fluency' ? <Fluency key="fluency" />
               : (
                 <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                   {tab === 'today' && <Today />}

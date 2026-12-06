@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Bar, Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
 import { GRAMMAR, LISTENING, SPEAKING_PROMPT, VOCAB, bandFromLevelNum, grammarLevel, listeningLevel, numLevel, vocabLevel } from '../data/placement'
-import { chat, hasAi, parseJson, transcribe, aiErrorFa } from '../lib/ai'
+import { chat, hasAi, hasStt, parseJson, transcribe, aiErrorFa } from '../lib/ai'
 import { speakingRatingMessages } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { setState, getState } from '../lib/store'
@@ -204,7 +204,7 @@ function Speaking({ onDone }: { onDone: (r: { text: string; seconds: number } | 
   const start = async () => {
     try {
       recRef.current = await record()
-      const useBrowser = browserSttSupported() && !(getState().settings.preferAiStt && hasAi())
+      const useBrowser = browserSttSupported() && !(getState().settings.preferAiStt && hasStt())
       if (useBrowser) lisRef.current = listen(setPartial)
       start0.current = Date.now()
       setS('rec')
@@ -216,7 +216,7 @@ function Speaking({ onDone }: { onDone: (r: { text: string; seconds: number } | 
     const blob = await recRef.current?.stop()
     let text = ''
     if (lisRef.current) { lisRef.current.stop(); try { text = (await lisRef.current.result).text } catch { /* */ } }
-    if ((!text || getState().settings.preferAiStt) && blob && hasAi() && getState().settings.sttModel) {
+    if ((!text || getState().settings.preferAiStt) && blob && hasStt()) {
       try { text = await transcribe(blob) } catch (e) { toast(aiErrorFa(e)) }
     }
     onDone({ text: text || partial, seconds })

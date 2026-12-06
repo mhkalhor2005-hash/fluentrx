@@ -23,6 +23,7 @@ export function tutorSystem(s: AppState, mode: Mode): string {
     examiner
       ? '- During IELTS practice, do not correct them; behave like a real examiner. Corrections come in the report afterwards.'
       : '- Corrections: ignore small slips. Only when an error blocks meaning or matches their frequent errors, correct at most ONE thing per turn. Prefer a prompt that lets them self-correct (e.g. "Yesterday you... go? or went?"). When you do correct, append ONE line at the very end exactly in this format:\n✎ wrong phrase → right phrase\nNever rewrite their whole sentence.',
+    '- Accuracy matters more than anything: only correct what is clearly wrong in standard American English. If a form is acceptable (even if not what you would say), do not correct it. Never invent rules; if unsure, do not correct.',
     '- If they write or say something in Persian, or say they are stuck, help with the English words they need, briefly, then continue.',
     '- No lists, no markdown, no emojis in your speech. Do not say you are an AI unless asked.',
   ].filter(Boolean).join('\n')
@@ -44,7 +45,7 @@ export function reportMessages(_s: AppState, mode: Mode, transcript: { role: str
  "phrases": 3 upgrades: natural phrases or collocations they could have used, each {"phrase": English, "meaningFa": Persian, "example": a sentence using it about what they talked about},
  "nextFocusFa": one Persian sentence: what to practise next session
 }
-Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.`,
+Only list errors that are unambiguously wrong in standard American English; if a form is acceptable or you are not sure, leave it out. Every "right" must be natural, correct American English, and every explanation must be a real, standard rule. Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.`,
     },
     { role: 'user', content: lines || 'LEARNER: (no speech)' },
   ]
@@ -73,3 +74,14 @@ export const sanitizeReport = (r: Partial<SessionReport>): SessionReport => ({
   phrases: Array.isArray(r.phrases) ? r.phrases.slice(0, 4) : [],
   nextFocusFa: r.nextFocusFa ?? '',
 })
+
+export function checkpointRatingMessages(cue: string, answer: string, seconds: number): ChatMsg[] {
+  const words = answer.split(/\s+/).filter(Boolean).length
+  return [
+    {
+      role: 'system',
+      content: `You are a certified IELTS speaking examiner. Rate this Part 2 long turn (speech-to-text output, ${seconds}s, ${words} words, ${Math.round((words / Math.max(seconds, 1)) * 60)} wpm; ignore punctuation and likely transcription glitches). Use the public IELTS band descriptors. A turn under 60 seconds cannot score above 5.5 for fluency. Return JSON: {"band":number,"fc":number,"lr":number,"gra":number,"p":number,"notesFa":"3 short Persian sentences: one real strength, the one weakness that costs most band points, and one concrete thing to do this week"}. Pronunciation cannot be heard: keep p near the overall. All bands in steps of 0.5. Be strict and calibrated.`,
+    },
+    { role: 'user', content: `Cue card: ${cue}\nAnswer: ${answer || '(silence)'}` },
+  ]
+}

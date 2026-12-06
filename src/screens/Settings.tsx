@@ -36,7 +36,13 @@ export default function Settings() {
 
   const fetchModels = async () => {
     setBusy('models')
-    try { const m = await listModels(f.baseUrl, f.apiKey); setModels(m); toast(`${faNum(m.length)} مدل پیدا شد`) } catch (e) { toast(aiErrorFa(e)) } finally { setBusy('') }
+    try {
+      const m = await listModels(f.baseUrl, f.apiKey)
+      setModels(m)
+      const best = !m.length || m.includes(f.chatModel) ? '' : pickChatModel(m)
+      if (best) set('chatModel', best)
+      toast(`${faNum(m.length)} مدل پیدا شد` + (best ? ` · ${best}` : ''))
+    } catch (e) { toast(aiErrorFa(e)) } finally { setBusy('') }
   }
   const test = async () => {
     setBusy('test')
@@ -48,6 +54,16 @@ export default function Settings() {
   return (
     <Page title="تنظیمات" action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => nav.close()}>بستن</Button>}>
       <div className="space-y-4">
+        <Card className="space-y-3 border-mint/30 bg-mint/[0.06]">
+          <p className="font-extrabold">راه‌اندازی رایگان در ۳ دقیقه</p>
+          <ol className="list-inside list-decimal space-y-1.5 text-sm leading-7 text-slate-300">
+            <li>VPN را روشن کن (سرور آمریکا، آلمان یا هلند).</li>
+            <li>با حساب گوگل وارد <a className="en text-mint" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> شو و دکمه <span className="en">Create API key</span> را بزن.</li>
+            <li>پایین «Gemini گوگل» را انتخاب کن، کلید را بچسبان، «تست اتصال» و بعد «ذخیره».</li>
+            <li>اختیاری ولی پیشنهادی: از <a className="en text-mint" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com/keys</a> یک کلید رایگان Groq بگیر و در کادر «تشخیص گفتار» بگذار. Whisper آن لهجه فارسی‌زبان‌ها را خیلی دقیق‌تر از مرورگر می‌فهمد.</li>
+          </ol>
+          <p className="text-xs leading-6 text-slate-500">هر دو بدون کارت بانکی هستند. سقف رایگان Gemini حدود ۱۰ درخواست در دقیقه است که برای مکالمه کافی است.</p>
+        </Card>
         <Card className="space-y-4">
           <p className="font-extrabold">سرویس هوش مصنوعی</p>
           <div className="grid grid-cols-2 gap-2">
@@ -70,7 +86,19 @@ export default function Settings() {
           <Field label="مدل تبدیل گفتار به متن (اختیاری)" hint="مثل whisper-1. اگر خالی باشد از تشخیص گفتار مرورگر استفاده می‌شود.">
             <input dir="ltr" list="models" className={inputCls} value={f.sttModel} onChange={e => set('sttModel', e.target.value)} />
           </Field>
-          <Toggle on={f.preferAiStt} onChange={v => set('preferAiStt', v)} label="تشخیص گفتار با هوش مصنوعی" hint={browserSttSupported() ? 'دقیق‌تر برای لهجه فارسی‌زبان، ولی هزینه دارد. تشخیص مرورگر به سرور گوگل یا اپل وصل می‌شود.' : 'این مرورگر تشخیص گفتار ندارد؛ این گزینه لازم است.'} />
+        </Card>
+
+        <Card className="space-y-4">
+          <p className="font-extrabold">تشخیص گفتار</p>
+          <Field label="کلید Groq برای Whisper (رایگان، اختیاری)" hint="اگر بگذاری، صدای تو با whisper-large-v3-turbo به متن تبدیل می‌شود؛ دقیق و سریع، تا ۲۰۰۰ بار در روز رایگان.">
+            <input dir="ltr" type="password" className={inputCls} value={f.groqKey} onChange={e => set('groqKey', e.target.value)} placeholder="gsk_..." />
+          </Field>
+          <Toggle on={f.preferAiStt} onChange={v => set('preferAiStt', v)} label="تشخیص گفتار با هوش مصنوعی" hint={browserSttSupported() ? 'پیشنهاد: روشن، اگر کلید Groq یا Gemini داری. خطاهای تو را همان‌طور که گفتی ثبت می‌کند، ولی تشخیص مرورگر گاهی جمله را «درست» حدس می‌زند و خطا پنهان می‌ماند.' : 'این مرورگر تشخیص گفتار ندارد؛ این گزینه لازم است.'} />
+        </Card>
+
+        <Card className="space-y-4">
+          <p className="font-extrabold">صدای طبیعی‌تر معلم (اختیاری)</p>
+          <p className="text-xs leading-6 text-slate-500">فقط سرویس‌های پولی مثل OpenAI یا گیسو این را دارند. بدون آن، صدای آمریکایی خود گوشی استفاده می‌شود که در اندروید (Google US English) و آیفون (Samantha/Ava) خوب است.</p>
           <Field label="مدل صدای معلم (اختیاری)" hint="مثل tts-1. صدای طبیعی‌تر از صدای مرورگر.">
             <input dir="ltr" list="models" className={inputCls} value={f.ttsModel} onChange={e => set('ttsModel', e.target.value)} />
           </Field>
@@ -139,4 +167,14 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: bool
       </span>
     </button>
   )
+}
+
+function pickChatModel(ids: string[]) {
+  const ok = ids.filter(id => !/tts|audio|image|embed|vision|live|whisper|guard|aqa|imagen|veo|lyria|robotics|computer/i.test(id))
+  const prefs = [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /gpt-oss-120b/, /gpt-4o-mini$/, /flash/, /mini/]
+  for (const re of prefs) {
+    const hits = ok.filter(id => re.test(id)).sort().reverse()
+    if (hits.length) return hits[0]
+  }
+  return ok[0] ?? ''
 }

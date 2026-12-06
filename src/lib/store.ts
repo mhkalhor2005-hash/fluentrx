@@ -5,7 +5,7 @@ import { presetOf } from './providers'
 const KEY = 'fluentrx:v1'
 
 const defaultState = (): AppState => {
-  const p = presetOf('gisoo')
+  const p = presetOf('gemini')
   return {
     version: 1,
     settings: {
@@ -20,6 +20,7 @@ const defaultState = (): AppState => {
       preferAiStt: false,
       voiceName: '',
       speechRate: 1,
+      groqKey: '',
     },
     cards: [],
     errors: {},
@@ -27,6 +28,8 @@ const defaultState = (): AppState => {
     days: {},
     freezesUsed: [],
     pronScores: {},
+    checkpoints: [],
+    fluency: [],
   }
 }
 

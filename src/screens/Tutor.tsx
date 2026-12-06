@@ -20,7 +20,7 @@ export default function Tutor() {
     <Page title="معلم" subtitle="Emma · لهجه آمریکایی · سطح و خطاهایت را به خاطر دارد">
       {!ai && (
         <Card className="mb-4 border-amber/30">
-          <p className="text-sm leading-7">برای حرف زدن با معلم، کلید API لازم است.</p>
+          <p className="text-sm leading-7">برای حرف زدن با معلم یک کلید رایگان Gemini کافی است.</p>
           <button className="mt-2 font-bold text-mint" onClick={() => nav.open({ kind: 'settings' })}>تنظیم هوش مصنوعی ←</button>
         </Card>
       )}
@@ -33,6 +33,18 @@ export default function Tutor() {
           <p className="mt-2 text-sm leading-7">{last.report.nextFocusFa}</p>
         </Card>
       )}
+      <div className="mb-6 grid grid-cols-2 gap-3">
+        <motion.button whileTap={{ scale: 0.97 }} onClick={() => nav.open({ kind: 'fluency' })} className="glass rounded-3xl p-4 text-right">
+          <span className="text-2xl">⚡</span>
+          <span className="mt-2 block font-extrabold">روانی ۴/۳/۲</span>
+          <span className="mt-0.5 block text-xs leading-5 text-slate-400">بدون هوش مصنوعی</span>
+        </motion.button>
+        <motion.button whileTap={{ scale: 0.97 }} onClick={() => nav.open({ kind: 'checkpoint' })} className="glass rounded-3xl p-4 text-right">
+          <span className="text-2xl">📈</span>
+          <span className="mt-2 block font-extrabold">چک‌پوینت هفتگی</span>
+          <span className="mt-0.5 block text-xs leading-5 text-slate-400">پارت ۲ آیلتس، زمان‌دار</span>
+        </motion.button>
+      </div>
       <Stagger className="space-y-6">
         {GROUPS.map(g => (
           <motion.section key={g.id} variants={item}>

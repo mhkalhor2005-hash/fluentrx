@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
 import { modeById, ERROR_CATEGORIES } from '../data/tutor'
-import { aiErrorFa, chat, chatStream, hasAi, parseJson, transcribe, type ChatMsg } from '../lib/ai'
+import { aiErrorFa, chat, chatStream, hasAi, hasStt, parseJson, transcribe, type ChatMsg } from '../lib/ai'
 import { reportMessages, sanitizeReport, tutorSystem } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { addCard } from '../lib/srs'
@@ -35,7 +35,7 @@ export default function Talk({ modeId }: { modeId: string }) {
   const rec = useRef<Recording | null>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const useApiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && !!getState().settings.sttModel)
+  const useApiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
 
   useEffect(() => { scroller.current?.scrollTo({ top: 1e9, behavior: 'smooth' }) }, [turns, partial])
   useEffect(() => {

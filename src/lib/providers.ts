@@ -14,6 +14,26 @@ export interface ProviderPreset {
 // Presets only fill the form; every field stays editable, and "fetch models" lists what the key can use.
 export const PROVIDERS: ProviderPreset[] = [
   {
+    id: 'gemini',
+    nameFa: 'Gemini گوگل (رایگان)',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    chatModel: 'gemini-flash-latest',
+    sttModel: '',
+    ttsModel: '',
+    noteFa: 'رایگان و بدون کارت بانکی. با VPN (مثلاً سرور آمریکا یا آلمان) وارد aistudio.google.com شو، «Get API key» را بزن و کلید را اینجا بگذار. صدای تو را هم خود Gemini به متن تبدیل می‌کند.',
+    site: 'https://aistudio.google.com/apikey',
+  },
+  {
+    id: 'groq',
+    nameFa: 'Groq (رایگان)',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    chatModel: 'openai/gpt-oss-120b',
+    sttModel: 'whisper-large-v3-turbo',
+    ttsModel: '',
+    noteFa: 'رایگان و خیلی سریع. با VPN در console.groq.com ثبت‌نام کن و از بخش API Keys کلید بساز. Whisper آن برای تشخیص گفتار عالی است.',
+    site: 'https://console.groq.com/keys',
+  },
+  {
     id: 'gisoo',
     nameFa: 'گیسو (پرداخت ریالی)',
     baseUrl: 'https://gisoo.pro/api/v1',

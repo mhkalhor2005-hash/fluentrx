@@ -20,7 +20,7 @@ export interface Placement {
   speaking?: { cefr: Level; band: number; fc: number; lr: number; gra: number; p: number; notesFa: string; byAi: boolean }
 }
 
-export type ProviderId = 'gisoo' | 'avalai' | 'openrouter' | 'openai' | 'custom'
+export type ProviderId = 'gemini' | 'groq' | 'gisoo' | 'avalai' | 'openrouter' | 'openai' | 'custom'
 
 export interface Settings {
   provider: ProviderId
@@ -34,6 +34,8 @@ export interface Settings {
   preferAiStt: boolean
   voiceName: string
   speechRate: number
+  /** Optional free Groq key used only for Whisper speech recognition */
+  groqKey: string
 }
 
 export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron'
@@ -84,6 +86,29 @@ export interface DayStat {
   reviews: number
   talkTurns: number
   pronTries: number
+  nightQuiz?: { right: number; total: number }
+}
+
+/** A timed long-turn speaking sample, repeated weekly so progress is visible. */
+export interface Checkpoint {
+  date: string
+  cue: string
+  seconds: number
+  words: number
+  wpm: number
+  transcript: string
+  band?: number
+  fc?: number
+  lr?: number
+  gra?: number
+  p?: number
+  notesFa?: string
+}
+
+export interface FluencyLog {
+  date: string
+  topic: string
+  rounds: { seconds: number; words: number; wpm: number }[]
 }
 
 export interface AppState {
@@ -98,4 +123,6 @@ export interface AppState {
   freezesUsed: string[]
   pronScores: Record<string, number>
   weeklyFocus?: { week: string; category: string; labelFa: string }
+  checkpoints: Checkpoint[]
+  fluency: FluencyLog[]
 }

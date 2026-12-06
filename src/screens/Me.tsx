@@ -44,6 +44,37 @@ export default function Me() {
           ))}
         </motion.div>
 
+        {(s.checkpoints.length > 0 || s.fluency.length > 0) && (
+          <motion.div variants={item}>
+            <Card className="bg-gradient-to-br from-mint/10 to-violet/10">
+              <p className="font-extrabold">مدرک پیشرفت تو</p>
+              <p className="mt-1 text-xs leading-5 text-slate-400">عددهای واقعی از صحبت خودت، نه حس و حال.</p>
+              {s.checkpoints.length > 0 && (
+                <div className="mt-4">
+                  <p className="mb-2 text-sm text-slate-400">چک‌پوینت‌ها (کلمه در دقیقه{s.checkpoints.some(c => c.band) ? ' · باند' : ''})</p>
+                  <div className="flex h-28 items-end gap-2" dir="ltr">
+                    {s.checkpoints.slice(-8).map((c, i, arr) => {
+                      const max = Math.max(...arr.map(x => x.wpm), 60)
+                      return (
+                        <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                          <span className="text-[10px] font-bold">{faNum(c.wpm)}{c.band ? `·${faNum(c.band)}` : ''}</span>
+                          <motion.div className="w-full rounded-t-lg bg-gradient-to-t from-mint to-violet" initial={{ height: 0 }} animate={{ height: `${(c.wpm / max) * 80}px` }} transition={{ delay: i * 0.05 }} />
+                          <span className="text-[9px] text-slate-500">{faNum(c.date.slice(5).replace('-', '/'))}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              {s.fluency.length > 0 && (
+                <p className="mt-4 text-sm leading-7 text-slate-300">
+                  تمرین روانی: {faNum(s.fluency.length)} بار · بهترین سرعت {faNum(Math.max(...s.fluency.flatMap(f => f.rounds.map(r => r.wpm))))} کلمه در دقیقه
+                </p>
+              )}
+            </Card>
+          </motion.div>
+        )}
+
         <motion.div variants={item}>
           <Card>
             <div className="flex items-center justify-between"><p className="font-extrabold">۱۴ روز اخیر</p><Pill tone="slate">🧊 {faNum(st.freezesLeft)} فریز این هفته</Pill></div>

@@ -46,7 +46,11 @@ body {
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 12px); }
 .safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
 ::-webkit-scrollbar { width: 0; height: 0; }
-button { cursor: pointer; }
+button { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+/* iOS zooms into any field under 16px: never let that happen */
+input, select, textarea { font-size: max(16px, 1em); }
+a { touch-action: manipulation; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
 button:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
