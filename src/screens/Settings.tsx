@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react'
+import { Button, Card, Page, Pill, faNum, toast } from '../components/ui'
+import { PROVIDERS, presetOf } from '../lib/providers'
+import { aiErrorFa, chat, listModels } from '../lib/ai'
+import { setState, useApp } from '../lib/store'
+import { browserSttSupported, speak, usVoices } from '../lib/speech'
+import type { ProviderId, Settings as S } from '../lib/types'
+import { useNav } from '../nav'
+
+const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (
+  <label className="block">
+    <span className="mb-1.5 block text-sm font-bold text-slate-300">{label}</span>
+    {children}
+    {hint && <span className="mt-1 block text-xs leading-5 text-slate-500">{hint}</span>}
+  </label>
+)
+const inputCls = 'en w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left outline-none focus:border-mint/50'
+
+export default function Settings() {
+  const nav = useNav()
+  const saved = useApp(s => s.settings)
+  const profile = useApp(s => s.profile)
+  const [f, setF] = useState<S>(saved)
+  const [models, setModels] = useState<string[]>([])
+  const [busy, setBusy] = useState<'' | 'models' | 'test'>('')
+  const [voices, setVoices] = useState(usVoices())
+  useEffect(() => { const t = setTimeout(() => setVoices(usVoices()), 600); return () => clearTimeout(t) }, [])
+  const set = <K extends keyof S>(k: K, v: S[K]) => setF(x => ({ ...x, [k]: v }))
+
+  const pickProvider = (id: ProviderId) => {
+    const p = presetOf(id)
+    setF(x => ({ ...x, provider: id, baseUrl: p.baseUrl || x.baseUrl, chatModel: p.chatModel, sttModel: p.sttModel, ttsModel: p.ttsModel }))
+    setModels([])
+  }
+  const save = (close = true) => { setState(s => { s.settings = f }); toast('ذخیره شد'); if (close) nav.close() }
+
+  const fetchModels = async () => {
+    setBusy('models')
+    try { const m = await listModels(f.baseUrl, f.apiKey); setModels(m); toast(`${faNum(m.length)} مدل پیدا شد`) } catch (e) { toast(aiErrorFa(e)) } finally { setBusy('') }
+  }
+  const test = async () => {
+    setBusy('test')
+    setState(s => { s.settings = f })
+    try { const r = await chat([{ role: 'user', content: 'Say "ready" in one word.' }], { maxTokens: 10 }); toast('اتصال برقرار است ✓ ' + r.slice(0, 20)) } catch (e) { toast(aiErrorFa(e)) } finally { setBusy('') }
+  }
+  const preset = presetOf(f.provider)
+
+  return (
+    <Page title="تنظیمات" action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => nav.close()}>بستن</Button>}>
+      <div className="space-y-4">
+        <Card className="space-y-4">
+          <p className="font-extrabold">سرویس هوش مصنوعی</p>
+          <div className="grid grid-cols-2 gap-2">
+            {PROVIDERS.map(p => (
+              <button key={p.id} onClick={() => pickProvider(p.id)}
+                className={`rounded-2xl border px-3 py-3 text-sm font-bold ${f.provider === p.id ? 'border-mint bg-mint/12 text-mint' : 'border-white/10 bg-white/5'}`}>{p.nameFa}</button>
+            ))}
+          </div>
+          <p className="text-xs leading-6 text-slate-400">{preset.noteFa} {preset.site && <a className="text-mint" href={preset.site} target="_blank" rel="noreferrer">سایت سرویس ↗</a>}</p>
+          <Field label="آدرس API (Base URL)"><input dir="ltr" className={inputCls} value={f.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder="https://.../v1" /></Field>
+          <Field label="کلید API" hint="کلید فقط روی همین دستگاه ذخیره می‌شود و مستقیم به همان سرویس فرستاده می‌شود."><input dir="ltr" type="password" className={inputCls} value={f.apiKey} onChange={e => set('apiKey', e.target.value)} placeholder="sk-..." /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="soft" onClick={fetchModels} disabled={!f.apiKey || busy !== ''}>{busy === 'models' ? '...' : 'دریافت مدل‌ها'}</Button>
+            <Button variant="soft" onClick={test} disabled={!f.apiKey || busy !== ''}>{busy === 'test' ? '...' : 'تست اتصال'}</Button>
+          </div>
+          <datalist id="models">{models.map(m => <option key={m} value={m} />)}</datalist>
+          <Field label="مدل گفتگو" hint="مدل سریع و ارزان کافی است (مثلاً gpt-4o-mini یا gemini-flash). برای گزارش دقیق‌تر یک مدل قوی‌تر هم جواب می‌دهد.">
+            <input dir="ltr" list="models" className={inputCls} value={f.chatModel} onChange={e => set('chatModel', e.target.value)} />
+          </Field>
+          <Field label="مدل تبدیل گفتار به متن (اختیاری)" hint="مثل whisper-1. اگر خالی باشد از تشخیص گفتار مرورگر استفاده می‌شود.">
+            <input dir="ltr" list="models" className={inputCls} value={f.sttModel} onChange={e => set('sttModel', e.target.value)} />
+          </Field>
+          <Toggle on={f.preferAiStt} onChange={v => set('preferAiStt', v)} label="تشخیص گفتار با هوش مصنوعی" hint={browserSttSupported() ? 'دقیق‌تر برای لهجه فارسی‌زبان، ولی هزینه دارد. تشخیص مرورگر به سرور گوگل یا اپل وصل می‌شود.' : 'این مرورگر تشخیص گفتار ندارد؛ این گزینه لازم است.'} />
+          <Field label="مدل صدای معلم (اختیاری)" hint="مثل tts-1. صدای طبیعی‌تر از صدای مرورگر.">
+            <input dir="ltr" list="models" className={inputCls} value={f.ttsModel} onChange={e => set('ttsModel', e.target.value)} />
+          </Field>
+          <Toggle on={f.useAiVoice} onChange={v => set('useAiVoice', v)} label="صدای هوش مصنوعی برای معلم" />
+          {f.useAiVoice && (
+            <Field label="صدا"><select dir="ltr" className={inputCls} value={f.ttsVoice} onChange={e => set('ttsVoice', e.target.value)}>
+              {['alloy', 'nova', 'shimmer', 'echo', 'fable', 'onyx', 'sage', 'coral'].map(v => <option key={v}>{v}</option>)}
+            </select></Field>
+          )}
+        </Card>
+
+        <Card className="space-y-4">
+          <p className="font-extrabold">صدای مرورگر (آمریکایی)</p>
+          <Field label="صدا" hint={voices.length ? `${faNum(voices.length)} صدای en-US روی این دستگاه` : 'صدای آمریکایی پیدا نشد؛ از تنظیمات سیستم صدای انگلیسی نصب کن.'}>
+            <select dir="ltr" className={inputCls} value={f.voiceName} onChange={e => set('voiceName', e.target.value)}>
+              <option value="">خودکار (بهترین)</option>
+              {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
+            </select>
+          </Field>
+          <Field label={`سرعت گفتار: ${faNum(f.speechRate)}×`}>
+            <input type="range" min={0.7} max={1.2} step={0.05} value={f.speechRate} onChange={e => set('speechRate', +e.target.value)} className="w-full accent-[#34d399]" />
+          </Field>
+          <Button variant="soft" onClick={() => { setState(s => { s.settings = f }); speak("Hi! I'm Emma, your English tutor. Shall we get started?") }}>امتحان صدا</Button>
+        </Card>
+
+        {profile && (
+          <Card className="space-y-4">
+            <p className="font-extrabold">پروفایل</p>
+            <Field label="اسم"><input dir="ltr" className={inputCls} defaultValue={profile.name} onBlur={e => setState(s => { s.profile!.name = e.target.value })} /></Field>
+            <div className="flex flex-wrap gap-2">
+              {[6, 6.5, 7, 7.5, 8].map(b => (
+                <button key={b} onClick={() => setState(s => { s.profile!.goalBand = b })} className={`rounded-xl border px-3 py-2 text-sm font-bold ${profile.goalBand === b ? 'border-mint text-mint' : 'border-white/10'}`}>هدف {faNum(b)}</button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              {([15, 25, 40] as const).map(m => (
+                <button key={m} onClick={() => setState(s => { s.profile!.dailyMinutes = m })} className={`flex-1 rounded-xl border px-3 py-2 text-sm font-bold ${profile.dailyMinutes === m ? 'border-mint text-mint' : 'border-white/10'}`}>{faNum(m)} دقیقه</button>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        <Card>
+          <p className="font-extrabold">نصب روی گوشی</p>
+          <p className="mt-2 text-sm leading-7 text-slate-300">
+            <Pill tone="sky">اندروید</Pill> در Chrome منوی ⋮ ← «Install app» یا «Add to Home screen».<br />
+            <Pill tone="slate">آیفون</Pill> در Safari دکمه Share ← «Add to Home Screen».
+          </p>
+        </Card>
+
+        <Button className="w-full" onClick={() => save()}>ذخیره</Button>
+      </div>
+    </Page>
+  )
+}
+
+function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <button type="button" onClick={() => onChange(!on)} className="flex w-full items-center justify-between gap-3 text-right">
+      <span>
+        <span className="block text-sm font-bold text-slate-200">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs leading-5 text-slate-500">{hint}</span>}
+      </span>
+      <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? 'bg-mint' : 'bg-white/15'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-1' : 'left-6'}`} />
+      </span>
+    </button>
+  )
+}

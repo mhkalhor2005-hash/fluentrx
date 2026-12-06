@@ -1,0 +1,101 @@
+import type { Card as FsrsCard } from 'ts-fsrs'
+
+export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
+export const LEVELS: Level[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+
+export interface Profile {
+  name: string
+  goalBand: number
+  dailyMinutes: 15 | 25 | 40
+  createdAt: string
+}
+
+export interface Placement {
+  date: string
+  cefr: Level
+  ielts: number
+  vocabPct: number
+  grammarPct: number
+  listeningPct: number
+  speaking?: { cefr: Level; band: number; fc: number; lr: number; gra: number; p: number; notesFa: string; byAi: boolean }
+}
+
+export type ProviderId = 'gisoo' | 'avalai' | 'openrouter' | 'openai' | 'custom'
+
+export interface Settings {
+  provider: ProviderId
+  baseUrl: string
+  apiKey: string
+  chatModel: string
+  sttModel: string
+  ttsModel: string
+  ttsVoice: string
+  useAiVoice: boolean
+  preferAiStt: boolean
+  voiceName: string
+  speechRate: number
+}
+
+export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron'
+
+export interface StoredCard {
+  id: string
+  kind: CardKind
+  front: string
+  back: string
+  example?: string
+  source: string
+  createdAt: string
+  fsrs: FsrsCard
+}
+
+export interface ErrorStat {
+  category: string
+  labelFa: string
+  count: number
+  lastSeen: string
+  examples: { wrong: string; right: string }[]
+}
+
+export interface SessionReport {
+  summaryFa: string
+  cefr: Level
+  band: number
+  fc: number
+  lr: number
+  gra: number
+  p: number
+  errors: { wrong: string; right: string; category: string; labelFa: string; explainFa: string }[]
+  phrases: { phrase: string; meaningFa: string; example: string }[]
+  nextFocusFa: string
+}
+
+export interface SessionLog {
+  id: string
+  date: string
+  mode: string
+  minutes: number
+  turns: number
+  report?: SessionReport
+}
+
+export interface DayStat {
+  minutes: number
+  reviews: number
+  talkTurns: number
+  pronTries: number
+}
+
+export interface AppState {
+  version: 1
+  profile?: Profile
+  placement?: Placement
+  settings: Settings
+  cards: StoredCard[]
+  errors: Record<string, ErrorStat>
+  sessions: SessionLog[]
+  days: Record<string, DayStat>
+  freezesUsed: string[]
+  pronScores: Record<string, number>
+  weeklyFocus?: { week: string; category: string; labelFa: string }
+}

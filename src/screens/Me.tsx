@@ -1,0 +1,127 @@
+import { motion } from 'motion/react'
+import { useRef } from 'react'
+import { Button, Card, En, Page, Pill, Stagger, faNum, item, toast } from '../components/ui'
+import { exportData, importData, resetAll, todayKey, useApp } from '../lib/store'
+import { streakInfo } from '../lib/streak'
+import { useNav } from '../nav'
+
+export default function Me() {
+  const nav = useNav()
+  const s = useApp(x => x)
+  const st = streakInfo(s)
+  const file = useRef<HTMLInputElement>(null)
+  const totalMin = Object.values(s.days).reduce((a, d) => a + d.minutes, 0)
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const k = todayKey(d); return { k, m: s.days[k]?.minutes ?? 0, wd: d.getDay() } })
+  const maxM = Math.max(10, ...days.map(d => d.m))
+  const bands = s.sessions.filter(x => x.report).slice(-12).map(x => x.report!.band)
+  const errs = Object.values(s.errors).sort((a, b) => b.count - a.count).slice(0, 6)
+  const maxE = Math.max(1, ...errs.map(e => e.count))
+  const WD = ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش']
+
+  const doExport = () => {
+    const blob = new Blob([exportData()], { type: 'application/json' })
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `fluentrx-backup-${todayKey()}.json`; a.click()
+  }
+  const doImport = async (f: File) => {
+    try { importData(await f.text()); toast('داده‌ها بازیابی شد') } catch { toast('فایل معتبر نیست') }
+  }
+
+  return (
+    <Page title={<En>{s.profile?.name || 'Me'}</En>} subtitle={`هدف آیلتس ${faNum(s.profile?.goalBand ?? 7)} · روزی ${faNum(s.profile?.dailyMinutes ?? 25)} دقیقه`}
+      action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button>}>
+      <Stagger className="space-y-4">
+        <motion.div variants={item} className="grid grid-cols-3 gap-3">
+          {[
+            { v: st.streak, fa: 'روز پشت‌سرهم', icon: '🔥' },
+            { v: Math.round(totalMin), fa: 'دقیقه تمرین', icon: '⏱️' },
+            { v: s.cards.length, fa: 'کارت', icon: '🗂️' },
+          ].map(x => (
+            <Card key={x.fa} className="p-4 text-center">
+              <p className="text-xl">{x.icon}</p>
+              <p className="mt-1 text-2xl font-extrabold">{faNum(x.v)}</p>
+              <p className="text-[11px] text-slate-400">{x.fa}</p>
+            </Card>
+          ))}
+        </motion.div>
+
+        <motion.div variants={item}>
+          <Card>
+            <div className="flex items-center justify-between"><p className="font-extrabold">۱۴ روز اخیر</p><Pill tone="slate">🧊 {faNum(st.freezesLeft)} فریز این هفته</Pill></div>
+            <div className="mt-4 flex h-32 items-end gap-1.5">
+              {days.map((d, i) => (
+                <div key={d.k} className="flex flex-1 flex-col items-center gap-1">
+                  <motion.div className={`w-full rounded-t-lg ${s.freezesUsed.includes(d.k) ? 'bg-sky/40' : 'bg-gradient-to-t from-mint to-violet'}`}
+                    initial={{ height: 0 }} animate={{ height: `${Math.max(d.m ? 6 : 2, (d.m / maxM) * 100)}%` }} transition={{ delay: i * 0.03, duration: 0.5 }}
+                    style={{ opacity: d.m || s.freezesUsed.includes(d.k) ? 1 : 0.15 }} />
+                  <span className="text-[10px] text-slate-500">{WD[d.wd]}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </motion.div>
+
+        <motion.div variants={item}>
+          <Card>
+            <div className="flex items-center justify-between">
+              <p className="font-extrabold">سطح</p>
+              {s.placement && <Pill tone="violet"><En>{s.placement.cefr}</En> · آیلتس {faNum(s.placement.ielts)}</Pill>}
+            </div>
+            {bands.length >= 2 ? (
+              <Spark values={bands} goal={s.profile?.goalBand ?? 7} />
+            ) : (
+              <p className="mt-2 text-sm leading-7 text-slate-400">بعد از چند جلسه با معلم، نمودار باند اسپیکینگ اینجا می‌آید.</p>
+            )}
+            <Button variant="soft" className="mt-4 w-full" onClick={() => nav.open({ kind: 'placement' })}>{s.placement ? 'تکرار تست تعیین سطح' : 'تست تعیین سطح'}</Button>
+          </Card>
+        </motion.div>
+
+        {errs.length > 0 && (
+          <motion.div variants={item}>
+            <Card>
+              <p className="font-extrabold">پروفایل خطا</p>
+              <p className="mt-1 text-xs text-slate-400">معلم روی پرتکرارترین‌ها تمرکز می‌کند.</p>
+              <div className="mt-4 space-y-3">
+                {errs.map(e => (
+                  <div key={e.category}>
+                    <div className="mb-1 flex justify-between text-sm"><span>{e.labelFa}</span><span className="text-slate-400">{faNum(e.count)}</span></div>
+                    <div className="h-2 rounded-full bg-white/8"><motion.div className="h-full rounded-full bg-coral/70" initial={{ width: 0 }} animate={{ width: `${(e.count / maxE) * 100}%` }} /></div>
+                    {e.examples[0] && <p dir="ltr" className="en mt-1 text-left text-xs text-slate-500"><s>{e.examples[0].wrong}</s> → {e.examples[0].right}</p>}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </motion.div>
+        )}
+
+        <motion.div variants={item}>
+          <Card className="space-y-2">
+            <p className="font-extrabold">داده‌ها</p>
+            <p className="text-xs leading-6 text-slate-400">همه چیز فقط روی همین دستگاه ذخیره می‌شود. برای انتقال بین گوشی و لپ‌تاپ، پشتیبان بگیر و در دستگاه دیگر بازیابی کن.</p>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <Button variant="soft" onClick={doExport}>پشتیبان‌گیری</Button>
+              <Button variant="soft" onClick={() => file.current?.click()}>بازیابی</Button>
+            </div>
+            <input ref={file} type="file" accept="application/json" hidden onChange={e => e.target.files?.[0] && doImport(e.target.files[0])} />
+            <Button variant="danger" className="w-full" onClick={() => { if (confirm('همه داده‌ها پاک شود؟')) resetAll() }}>پاک کردن همه داده‌ها</Button>
+          </Card>
+        </motion.div>
+      </Stagger>
+    </Page>
+  )
+}
+
+function Spark({ values, goal }: { values: number[]; goal: number }) {
+  const W = 300, H = 90, lo = Math.min(4, ...values) - 0.5, hi = Math.max(goal, ...values) + 0.5
+  const x = (i: number) => (i / (values.length - 1)) * (W - 20) + 10
+  const y = (v: number) => H - 10 - ((v - lo) / (hi - lo)) * (H - 20)
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join(' ')
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full" direction="ltr">
+      <line x1="0" x2={W} y1={y(goal)} y2={y(goal)} stroke="#a78bfa" strokeDasharray="4 4" strokeOpacity=".6" />
+      <text x={W - 4} y={y(goal) - 4} textAnchor="end" fontSize="10" fill="#a78bfa">goal {goal}</text>
+      <motion.path d={d} fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
+      {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="#34d399" />)}
+      <text x={x(values.length - 1)} y={y(values.at(-1)!) - 8} textAnchor="end" fontSize="11" fill="#e7ecf7">{values.at(-1)}</text>
+    </svg>
+  )
+}
