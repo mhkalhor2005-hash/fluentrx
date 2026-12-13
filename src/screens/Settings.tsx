@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Page, Pill, faNum, toast } from '../components/ui'
-import { PROVIDERS, presetOf } from '../lib/providers'
+import { GEMINI_LIVE_MODEL, GEMINI_VOICES, PROVIDERS, presetOf } from '../lib/providers'
 import { aiErrorFa, chat, listModels } from '../lib/ai'
 import { setState, useApp } from '../lib/store'
 import { browserSttSupported, speak, usVoices } from '../lib/speech'
@@ -29,7 +29,7 @@ export default function Settings() {
 
   const pickProvider = (id: ProviderId) => {
     const p = presetOf(id)
-    setF(x => ({ ...x, provider: id, baseUrl: p.baseUrl || x.baseUrl, chatModel: p.chatModel, sttModel: p.sttModel, ttsModel: p.ttsModel }))
+    setF(x => ({ ...x, provider: id, baseUrl: p.baseUrl || x.baseUrl, chatModel: p.chatModel, sttModel: p.sttModel, ttsModel: p.ttsModel, reportModel: p.reportModel ?? '' }))
     setModels([])
   }
   const save = (close = true) => { setState(s => { s.settings = f }); toast('ذخیره شد'); if (close) nav.close() }
@@ -60,9 +60,9 @@ export default function Settings() {
             <li>VPN را روشن کن (سرور آمریکا، آلمان یا هلند).</li>
             <li>با حساب گوگل وارد <a className="en text-mint" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> شو و دکمه <span className="en">Create API key</span> را بزن.</li>
             <li>پایین «Gemini گوگل» را انتخاب کن، کلید را بچسبان، «تست اتصال» و بعد «ذخیره».</li>
-            <li>اختیاری ولی پیشنهادی: از <a className="en text-mint" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com/keys</a> یک کلید رایگان Groq بگیر و در کادر «تشخیص گفتار» بگذار. Whisper آن لهجه فارسی‌زبان‌ها را خیلی دقیق‌تر از مرورگر می‌فهمد.</li>
+            <li>اختیاری: از <a className="en text-mint" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com/keys</a> یک کلید رایگان Groq بگیر و در کادر «تشخیص گفتار» بگذار. برای تمرین‌های غیرزنده، Whisper آن هم لهجه فارسی‌زبان‌ها را دقیق می‌فهمد.</li>
           </ol>
-          <p className="text-xs leading-6 text-slate-500">هر دو بدون کارت بانکی هستند. سقف رایگان Gemini حدود ۱۰ درخواست در دقیقه است که برای مکالمه کافی است.</p>
+          <p className="text-xs leading-6 text-slate-500">هر دو بدون کارت بانکی هستند. مکالمه زنده Gemini سقف روزانه ندارد؛ مدل گفتگوی متنی (flash-lite) روزی ۵۰۰ درخواست و تبدیل گفتار به متن روزی ۳۰۰ بار رایگان است.</p>
         </Card>
         <Card className="space-y-4">
           <p className="font-extrabold">سرویس هوش مصنوعی</p>
@@ -88,6 +88,29 @@ export default function Settings() {
           </Field>
         </Card>
 
+        {f.provider === 'gemini' && (
+          <Card className="space-y-4 border-violet/30 bg-violet/[0.06]">
+            <p className="font-extrabold">مکالمه زنده صوتی با Gemini <Pill tone="violet">رایگان</Pill></p>
+            <p className="text-xs leading-6 text-slate-400">Emma با صدای طبیعی آمریکایی و بدون مکث جواب می‌دهد و می‌توانی وسط حرفش بپری، مثل تماس تلفنی. در نسخه رایگان سقف روزانه ندارد. هدفون بهتر است تا صدای Emma دوباره به میکروفون نرود.</p>
+            <Toggle on={f.liveVoice} onChange={v => set('liveVoice', v)} label="مکالمه زنده (Gemini Live)" />
+            {f.liveVoice && (
+              <>
+                <Field label="صدای Emma">
+                  <select dir="ltr" className={inputCls} value={f.geminiVoice} onChange={e => set('geminiVoice', e.target.value)}>
+                    {GEMINI_VOICES.map(v => <option key={v.id} value={v.id}>{v.fa}</option>)}
+                  </select>
+                </Field>
+                <Field label="مدل زنده" hint={`پیش‌فرض ${GEMINI_LIVE_MODEL}`}>
+                  <input dir="ltr" list="models" className={inputCls} value={f.liveModel} onChange={e => set('liveModel', e.target.value)} />
+                </Field>
+              </>
+            )}
+            <Field label="مدل گزارش جلسه" hint="مدل قوی‌تر فقط برای گزارش آخر جلسه (در نسخه رایگان ۲۰ بار در روز). اگر تمام شود، خودکار از مدل گفتگو استفاده می‌شود.">
+              <input dir="ltr" list="models" className={inputCls} value={f.reportModel} onChange={e => set('reportModel', e.target.value)} />
+            </Field>
+          </Card>
+        )}
+
         <Card className="space-y-4">
           <p className="font-extrabold">تشخیص گفتار</p>
           <Field label="کلید Groq برای Whisper (رایگان، اختیاری)" hint="اگر بگذاری، صدای تو با whisper-large-v3-turbo به متن تبدیل می‌شود؛ دقیق و سریع، تا ۲۰۰۰ بار در روز رایگان.">
@@ -98,7 +121,7 @@ export default function Settings() {
 
         <Card className="space-y-4">
           <p className="font-extrabold">صدای طبیعی‌تر معلم (اختیاری)</p>
-          <p className="text-xs leading-6 text-slate-500">فقط سرویس‌های پولی مثل OpenAI یا گیسو این را دارند. بدون آن، صدای آمریکایی خود گوشی استفاده می‌شود که در اندروید (Google US English) و آیفون (Samantha/Ava) خوب است.</p>
+          <p className="text-xs leading-6 text-slate-500">برای مکالمه با Gemini، «مکالمه زنده» بالا همین کار را رایگان می‌کند. این بخش برای سرویس‌های پولی مثل OpenAI یا گیسو است. بدون آن، صدای آمریکایی خود گوشی استفاده می‌شود که در اندروید (Google US English) و آیفون (Samantha/Ava) خوب است.</p>
           <Field label="مدل صدای معلم (اختیاری)" hint="مثل tts-1. صدای طبیعی‌تر از صدای مرورگر.">
             <input dir="ltr" list="models" className={inputCls} value={f.ttsModel} onChange={e => set('ttsModel', e.target.value)} />
           </Field>

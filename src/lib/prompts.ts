@@ -29,6 +29,19 @@ export function tutorSystem(s: AppState, mode: Mode): string {
   ].filter(Boolean).join('\n')
 }
 
+/** The same tutor, for a real-time voice session: everything Emma writes is spoken, so corrections are spoken recasts. */
+export function liveTutorSystem(s: AppState, mode: Mode): string {
+  const base = tutorSystem(s, mode).split('\n').filter(l => !l.startsWith('- Corrections:') && !l.startsWith('- No lists'))
+  const examiner = mode.group === 'ielts'
+  return [
+    ...base,
+    examiner ? '' : '- Corrections (spoken): ignore small slips. When an error blocks meaning or matches their frequent errors, correct at most ONE thing per turn, briefly and kindly, by saying the correct phrase naturally (e.g. "Oh, you went to the pharmacy yesterday? What happened?") or by a quick self-correction prompt ("Yesterday you... go, or went?"). Never lecture.',
+    '- This is a live voice call. Speak naturally with a clear General American accent, at a moderate pace a B1-B2 learner can follow. No lists, no markdown, no emojis, no stage directions.',
+    '- Keep turns short so the learner can answer. If they are silent or say they did not understand, rephrase more simply.',
+    '- If the learner speaks Persian, answer briefly in English with the words they need, then continue in English.',
+  ].filter(Boolean).join('\n')
+}
+
 export function reportMessages(_s: AppState, mode: Mode, transcript: { role: string; content: string }[]): ChatMsg[] {
   const cats = Object.keys(ERROR_CATEGORIES).join(', ')
   const lines = transcript.map(t => `${t.role === 'user' ? 'LEARNER' : 'TUTOR'}: ${t.content}`).join('\n')

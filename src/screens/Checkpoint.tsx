@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum } from '../components/ui'
 import { CUES } from '../data/practice'
-import { aiErrorFa, chat, hasAi, parseJson } from '../lib/ai'
+import { aiErrorFa, chatReport, hasAi, parseJson } from '../lib/ai'
 import { checkpointRatingMessages } from '../lib/prompts'
 import { bumpDay, getState, setState, todayKey } from '../lib/store'
 import { speak } from '../lib/speech'
@@ -39,7 +39,7 @@ export default function Checkpoint() {
     const cp: CP = { date: todayKey(), cue: cue.topic, seconds, words, wpm: Math.round((words / seconds) * 60), transcript: text }
     if (hasAi() && words > 5) {
       try {
-        const j = parseJson<Record<string, unknown>>(await chat(checkpointRatingMessages(cueText, text, seconds), { json: true, temperature: 0.2 }))
+        const j = parseJson<Record<string, unknown>>(await chatReport(checkpointRatingMessages(cueText, text, seconds), { json: true, temperature: 0.2 }))
         Object.assign(cp, { band: half(j.band), fc: half(j.fc), lr: half(j.lr), gra: half(j.gra), p: half(j.p), notesFa: String(j.notesFa ?? '') })
       } catch (e) { cp.notesFa = aiErrorFa(e) }
     }
