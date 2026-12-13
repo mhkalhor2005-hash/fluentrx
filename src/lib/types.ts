@@ -81,6 +81,8 @@ export interface SessionReport {
   nextFocusEn?: string
   /** New things the learner said about themselves, in English, kept as Emma's memory */
   learnerFacts?: string[]
+  /** 'verbatim': errors come from a word-for-word transcript of the learner's recorded voice; 'auto': from the live/browser transcript */
+  source?: 'verbatim' | 'auto'
 }
 
 export interface SessionLog {

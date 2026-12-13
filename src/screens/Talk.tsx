@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
 import { sessionMode, ERROR_CATEGORIES, type Mode } from '../data/tutor'
-import { aiErrorFa, chat, chatReport, chatStream, hasAi, hasStt, parseJson, transcribe, type ChatMsg } from '../lib/ai'
+import { aiErrorFa, chat, chatReport, chatStream, hasAi, hasStt, parseJson, toPcm16k, transcribe, transcribeSession, type ChatMsg } from '../lib/ai'
 import { reportMessages, sanitizeReport, tutorSystem } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { addCard } from '../lib/srs'
@@ -12,7 +12,7 @@ import { mergeFacts, rankedErrors } from '../lib/memory'
 import type { SessionReport } from '../lib/types'
 import { useNav } from '../nav'
 
-type Turn = { role: 'user' | 'assistant'; content: string; fix?: string }
+type Turn = { role: 'user' | 'assistant'; content: string; fix?: string; typed?: boolean }
 
 const splitFix = (t: string) => {
   const m = t.match(/\n?\s*✎\s*(.+)$/)
@@ -33,12 +33,16 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
   const [handsFree, setHandsFree] = useState(true)
   const [report, setReport] = useState<SessionReport | null>(null)
   const [reportBusy, setReportBusy] = useState(false)
+  const [stage, setStage] = useState('')
+  // Recordings of every spoken turn, for the word-for-word transcript behind the report
+  const voice = useRef<Blob[]>([])
+  const browserHeard = useRef(false)
   const started = useRef(Date.now())
   const lis = useRef<Listener | null>(null)
   const rec = useRef<Recording | null>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const useApiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
+  const apiSttOn = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
 
   useEffect(() => { scroller.current?.scrollTo({ top: 1e9, behavior: 'smooth' }) }, [turns, partial])
   useEffect(() => {
@@ -71,7 +75,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     setPartial('')
     try {
       rec.current = await record()
-      if (!useApiStt()) {
+      if (!apiSttOn()) {
         const l = listen(setPartial, !auto)
         lis.current = l
         if (auto) l.result.then(r => { if (lis.current === l) finishListening(r.text) }).catch(e => { toast(micErrorFa(e)); setPhase('idle') })
@@ -92,7 +96,9 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
       try { said = (await l.result).text } catch (e) { toast(micErrorFa(e)) }
     }
     lis.current = null
-    if ((!said || useApiStt()) && blob && blob.size > 2000) {
+    if (blob && blob.size > 2000) voice.current.push(blob)
+    if (said && !apiSttOn()) browserHeard.current = true
+    if ((!said || apiSttOn()) && blob && blob.size > 2000) {
       try { said = await transcribe(blob, 'Pharmacy, IELTS, medication.') } catch (e) { toast(aiErrorFa(e)) }
     }
     said = (said || partial).trim()
@@ -101,8 +107,8 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     send(said)
   }
 
-  const send = async (said: string) => {
-    const next: Turn[] = [...turns, { role: 'user', content: said }]
+  const send = async (said: string, typed = false) => {
+    const next: Turn[] = [...turns, { role: 'user', content: said, typed }]
     setTurns(next)
     setText('')
     setPhase('thinking')
@@ -138,8 +144,15 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     }
     setPhase('report'); setReportBusy(true)
     try {
-      const raw = await chatReport(reportMessages(getState(), mode, turns), { json: true, temperature: 0.2, maxTokens: 1400 })
-      const r = sanitizeReport(parseJson(raw))
+      // Browser speech recognition tends to "hear" correct English: if it was used, re-transcribe the recordings word for word.
+      const audio = browserHeard.current && voice.current.length ? async () => {
+        const parts = await Promise.all(voice.current.map(b => toPcm16k(b).catch(() => new Float32Array(0))))
+        const all = new Int16Array(parts.reduce((n, p) => n + p.length, 0))
+        let o = 0
+        for (const p of parts) { for (let i = 0; i < p.length; i++) all[o + i] = Math.max(-1, Math.min(1, p[i])) * 0x7fff; o += p.length }
+        return all
+      } : undefined
+      const r = await makeReport(mode, turns, { audio, onStage: setStage, alreadyVerbatim: !browserHeard.current && voice.current.length > 0 })
       setReport(r)
       saveSessionReport(mode, r, minutes, userTurns.length)
     } catch (e) {
@@ -148,7 +161,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     } finally { setReportBusy(false) }
   }
 
-  if (phase === 'report') return <Report r={report} busy={reportBusy} onClose={() => nav.close()} />
+  if (phase === 'report') return <Report r={report} busy={reportBusy} stage={stage} onClose={() => nav.close()} />
 
   const lastAssistant = [...turns].reverse().find(t => t.role === 'assistant')
   return (
@@ -215,7 +228,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
           </div>
           <div className="w-24" />
         </div>
-        <form className="flex gap-2 pb-2" onSubmit={e => { e.preventDefault(); if (text.trim() && phase !== 'thinking') send(text.trim()) }}>
+        <form className="flex gap-2 pb-2" onSubmit={e => { e.preventDefault(); if (text.trim() && phase !== 'thinking') send(text.trim(), true) }}>
           <input value={text} onChange={e => setText(e.target.value)} dir="ltr" placeholder="Or type here…"
             className="en flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-mint/50" />
           <Button type="submit" variant="soft" className="!px-4" disabled={!text.trim() || phase === 'thinking'}>ارسال</Button>
@@ -223,6 +236,26 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
       </div>
     </div>
   )
+}
+
+/**
+ * Builds the session report. With the learner's recorded voice, it first gets a word-for-word transcript
+ * (Groq Whisper or Gemini's speech-to-text model) so the errors come from what they really said.
+ * If that fails (quota, network), the report is built from the conversation transcript alone and says so.
+ */
+export async function makeReport(mode: Mode, turns: { role: string; content: string; typed?: boolean }[],
+  o: { live?: boolean; audio?: () => Promise<Int16Array | null>; onStage?: (fa: string) => void; alreadyVerbatim?: boolean } = {}): Promise<SessionReport> {
+  let verbatim = ''
+  if (o.audio && hasStt()) {
+    o.onStage?.('در حال تبدیل صدای خودت به متن کلمه‌به‌کلمه…')
+    try {
+      const pcm = await o.audio()
+      if (pcm && pcm.length > 16000 * 3) verbatim = await transcribeSession(pcm)
+    } catch { /* fall back to the conversation transcript */ }
+  }
+  o.onStage?.('Emma در حال بررسی صحبت‌هایت…')
+  const raw = await chatReport(reportMessages(getState(), mode, turns, !!o.live, verbatim), { json: true, temperature: 0.2, maxTokens: 1400 })
+  return { ...sanitizeReport(parseJson(raw)), source: verbatim || o.alreadyVerbatim ? 'verbatim' : 'auto' }
 }
 
 export function saveSessionReport(mode: Mode, r: SessionReport, minutes: number, n: number) {
@@ -249,7 +282,7 @@ export const TypingDots = () => (
   </span>
 )
 
-export function Report({ r, busy, onClose }: { r: SessionReport | null; busy: boolean; onClose: () => void }) {
+export function Report({ r, busy, stage, onClose }: { r: SessionReport | null; busy: boolean; stage?: string; onClose: () => void }) {
   const crit = r ? [
     { k: 'روانی و انسجام', en: 'Fluency & Coherence', v: r.fc },
     { k: 'واژگان', en: 'Lexical Resource', v: r.lr },
@@ -262,7 +295,7 @@ export function Report({ r, busy, onClose }: { r: SessionReport | null; busy: bo
       {busy || !r ? (
         <div className="grid place-items-center py-24">
           <motion.div className="h-14 w-14 rounded-full border-4 border-white/10 border-t-violet" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }} />
-          <p className="mt-5 text-slate-400">{busy ? 'Emma در حال بررسی صحبت‌هایت...' : 'گزارش ساخته نشد.'}</p>
+          <p className="mt-5 text-slate-400">{busy ? stage || 'Emma در حال بررسی صحبت‌هایت...' : 'گزارش ساخته نشد.'}</p>
           {!busy && <Button className="mt-6" onClick={onClose}>بازگشت</Button>}
         </div>
       ) : (
@@ -271,6 +304,14 @@ export function Report({ r, busy, onClose }: { r: SessionReport | null; busy: bo
             <Ring value={r.band / 9} size={96} stroke={9}><div className="text-center"><p className="text-2xl font-extrabold">{faNum(r.band)}</p><p className="text-[10px] text-slate-400">باند تخمینی</p></div></Ring>
             <p className="flex-1 text-sm leading-7">{r.summaryFa}</p>
           </Card>
+          {r.source && (
+            <p className="px-1 text-xs leading-6 text-slate-400">
+              {r.source === 'verbatim'
+                ? '✓ خطاها از متن کلمه‌به‌کلمهٔ صدای خودت پیدا شده‌اند.'
+                : 'این گزارش از متن خودکار مکالمه ساخته شد؛ ممکن است بعضی خطاهای کوچک دیده نشده باشند.'}
+              {' '}باندها تخمینی‌اند (حدود ±۰٫۵).
+            </p>
+          )}
           <Card className="grid grid-cols-2 gap-3">
             {crit.map(c => (
               <div key={c.en} className="rounded-2xl bg-white/5 p-3">

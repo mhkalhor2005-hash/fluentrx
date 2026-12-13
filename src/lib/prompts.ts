@@ -45,9 +45,13 @@ export function liveTutorSystem(s: AppState, mode: Mode): string {
   ].filter(Boolean).join('\n')
 }
 
-export function reportMessages(s: AppState, mode: Mode, transcript: { role: string; content: string }[], live = false): ChatMsg[] {
+/**
+ * The session report. `verbatim` is the learner's whole speech transcribed word for word from their recorded voice;
+ * when it is there, errors are taken from it, because the conversation transcript may have been cleaned up.
+ */
+export function reportMessages(s: AppState, mode: Mode, transcript: { role: string; content: string; typed?: boolean }[], live = false, verbatim = ''): ChatMsg[] {
   const cats = Object.keys(ERROR_CATEGORIES).join(', ')
-  const lines = transcript.map(t => `${t.role === 'user' ? 'LEARNER' : 'TUTOR'}: ${t.content}`).join('\n')
+  const lines = transcript.map(t => `${t.role === 'user' ? (t.typed ? 'LEARNER (typed)' : 'LEARNER') : 'TUTOR'}: ${t.content}`).join('\n')
   return [
     {
       role: 'system',
@@ -64,10 +68,11 @@ export function reportMessages(s: AppState, mode: Mode, transcript: { role: stri
  "learnerFacts": up to 3 NEW facts the learner said about themselves that a private tutor would remember (studies, work, plans, exams, people, interests, opinions, upcoming events), each a short English sentence in third person like "Has a pharmacology exam next week."; skip anything already in the known list below and anything sensitive (health conditions, money, family problems); [] if none
 }
 The learner's first language is Persian. Check carefully for typical Persian-speaker errors, but list one only if it is really in the transcript: he/she or his/her mix-ups (category pronouns), missing or extra articles, missing third-person -s, wrong prepositions (e.g. "married with"), statement word order in questions, tense shifts in stories, and word-for-word translations.
-Only list errors that are unambiguously wrong in standard American English; if a form is acceptable or you are not sure, leave it out. Every "right" must be natural, correct American English, and every explanation must be a real, standard rule. Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.${live ? ' The transcript comes from real-time automatic transcription, which sometimes mishears words or silently fixes small grammar slips: treat garbled learner turns as transcription noise, and do not assume the learner is accurate just because the text looks clean.' : ''}
+Only list errors that are unambiguously wrong in standard American English; if a form is acceptable or you are not sure, leave it out. Every "right" must be natural, correct American English, and every explanation must be a real, standard rule. Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.${verbatim ? `
+You also get VERBATIM LEARNER SPEECH: everything the learner said, in order, transcribed word for word from the recording with their mistakes kept. It is the evidence for errors: every "wrong" must be quoted from it, not from the conversation, and an error in speech counts only if it is there. Turns marked LEARNER (typed) were typed, not spoken: they are not in the recording and are evidence as written. Use the conversation only to understand what they meant. Where the two differ, trust the verbatim text for what the learner actually said, unless a verbatim passage is clearly garbled or is the tutor's voice picked up by the microphone.` : ''}${!verbatim && live ? ' The transcript comes from real-time automatic transcription, which sometimes mishears words or silently fixes small grammar slips: treat garbled learner turns as transcription noise, and do not assume the learner is accurate just because the text looks clean.' : ''}
 Facts already known about the learner: ${(s.memory?.facts ?? []).slice(0, 24).join(' | ') || 'none'}.`,
     },
-    { role: 'user', content: lines || 'LEARNER: (no speech)' },
+    { role: 'user', content: (lines || 'LEARNER: (no speech)') + (verbatim ? `\n\nVERBATIM LEARNER SPEECH:\n${verbatim}` : '') },
   ]
 }
 

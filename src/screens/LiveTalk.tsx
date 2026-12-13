@@ -3,16 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, faNum, toast } from '../components/ui'
 import { sessionMode } from '../data/tutor'
 import { hasMemory } from '../lib/memory'
-import { aiErrorFa, chatReport, parseJson } from '../lib/ai'
+import { aiErrorFa } from '../lib/ai'
 import { LiveSession, type LiveState } from '../lib/live'
-import { liveTutorSystem, reportMessages, sanitizeReport } from '../lib/prompts'
+import { liveTutorSystem } from '../lib/prompts'
 import { micErrorFa } from '../lib/speech'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import type { SessionReport } from '../lib/types'
 import { useNav } from '../nav'
-import Talk, { Report, TypingDots, recentCues, saveSessionReport } from './Talk'
+import Talk, { Report, TypingDots, makeReport, recentCues, saveSessionReport } from './Talk'
 
-type Turn = { role: 'user' | 'assistant'; content: string; done: boolean }
+type Turn = { role: 'user' | 'assistant'; content: string; done: boolean; typed?: boolean }
 
 /** Tutor session over the Gemini Live API: you just talk, Emma answers in a natural voice, and can be interrupted. */
 export default function LiveTalk({ modeId }: { modeId: string }) {
@@ -26,6 +26,8 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   const [text, setText] = useState('')
   const [report, setReport] = useState<SessionReport | null>(null)
   const [reportBusy, setReportBusy] = useState(false)
+  const [stage, setStage] = useState('')
+  const typing = useRef(false)
   const [classic, setClassic] = useState(false)
   const [needTap, setNeedTap] = useState(false)
   const live = useRef<LiveSession | null>(null)
@@ -36,11 +38,11 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
 
   useEffect(() => { scroller.current?.scrollTo({ top: 1e9, behavior: 'smooth' }) }, [turns])
 
-  const upsert = (role: Turn['role'], content: string, final: boolean) =>
+  const upsert = (role: Turn['role'], content: string, final: boolean, typed = false) =>
     setTurns(ts => {
       const last = ts[ts.length - 1]
-      if (last && last.role === role && !last.done) return [...ts.slice(0, -1), { role, content, done: final }]
-      return [...ts, { role, content, done: final }]
+      if (last && last.role === role && !last.done) return [...ts.slice(0, -1), { role, content, done: final, typed }]
+      return [...ts, { role, content, done: final, typed }]
     })
 
   const start = async () => {
@@ -57,7 +59,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
       { apiKey: s.apiKey, model: s.liveModel, voice: s.geminiVoice || 'Despina', system: liveTutorSystem(getState(), mode), opener, kickoff },
       {
         onState: st => setLs(st),
-        onUserText: (t, final) => { upsert('user', t, final); if (final) bumpDay({ talkTurns: 1 }) },
+        onUserText: (t, final) => { upsert('user', t, final, typing.current); typing.current = false; if (final) bumpDay({ talkTurns: 1 }) },
         onEmmaText: (t, final) => upsert('assistant', t.replace(/\*/g, ''), final),
         onLevel: setLevel,
         onError: msg => { toast(aiErrorFa(new Error(msg))); setLs('closed') },
@@ -95,6 +97,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   }
 
   const end = async () => {
+    const audio = live.current?.learnerAudio() ?? null
     live.current?.close(); live.current = null
     const minutes = (Date.now() - started.current) / 60000
     bumpDay({ minutes })
@@ -107,8 +110,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     }
     setLs('report'); setReportBusy(true)
     try {
-      const raw = await chatReport(reportMessages(getState(), mode, all, true), { json: true, temperature: 0.2, maxTokens: 1400 })
-      const r = sanitizeReport(parseJson(raw))
+      const r = await makeReport(mode, all, { live: true, audio: async () => audio, onStage: setStage })
       setReport(r)
       saveSessionReport(mode, r, minutes, userTurns.length)
     } catch (e) {
@@ -118,7 +120,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   }
 
   if (classic) return <Talk modeId={modeId} preset={mode} />
-  if (state === 'report') return <Report r={report} busy={reportBusy} onClose={() => nav.close()} />
+  if (state === 'report') return <Report r={report} busy={reportBusy} stage={stage} onClose={() => nav.close()} />
 
   const status = state === 'connecting' ? 'در حال وصل شدن…'
     : state === 'speaking' ? 'Emma صحبت می‌کند · وسط حرفش بپر، اشکال ندارد'
@@ -189,7 +191,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
           </div>
           <div className="w-24" />
         </div>
-        <form className="flex gap-2 pb-2" onSubmit={e => { e.preventDefault(); if (text.trim() && live.current) { live.current.sendText(text.trim()); setText('') } }}>
+        <form className="flex gap-2 pb-2" onSubmit={e => { e.preventDefault(); if (text.trim() && live.current) { typing.current = true; live.current.sendText(text.trim()); setText('') } }}>
           <input value={text} onChange={e => setText(e.target.value)} dir="ltr" placeholder="Or type here…"
             className="en flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-mint/50" />
           <Button type="submit" variant="soft" className="!px-4" disabled={!text.trim() || state !== 'listening' && state !== 'speaking'}>ارسال</Button>
