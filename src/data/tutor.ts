@@ -1,4 +1,6 @@
-export interface Mode { id: string; titleFa: string; descFa: string; icon: string; group: 'talk' | 'ielts' | 'pharmacy'; opener: string; brief: string; prepSeconds?: number }
+import { CUES } from './practice'
+
+export interface Mode { id: string; titleFa: string; descFa: string; icon: string; group: 'talk' | 'ielts' | 'pharmacy'; opener: string; brief: string; prepSeconds?: number; cue?: string }
 
 export const MODES: Mode[] = [
   { id: 'free', group: 'talk', icon: '💬', titleFa: 'گپ آزاد', descFa: 'درباره هر چیزی، با سؤال‌هایی که تو را به حرف می‌آورد.', opener: "Hey! How's your day going so far?", brief: 'Casual friendly conversation. Pick up on what the learner says and follow their interests (studies, work, projects, hobbies). Keep it natural like a friend, not an examiner.' },
@@ -10,6 +12,29 @@ export const MODES: Mode[] = [
   { id: 'rx-doctor', group: 'pharmacy', icon: '📞', titleFa: 'تماس با پزشک', descFa: 'تو به پزشک زنگ می‌زنی درباره یک تداخل مهم.', opener: 'Dr. Patel speaking. I only have a couple of minutes, what can I do for you?', brief: 'Role-play: you are a busy GP, Dr. Patel. The learner (pharmacist) calls about a prescription you wrote: clarithromycin for a patient already on simvastatin 40 mg. Be brisk but professional; ask what they suggest. Accept a sensible alternative (e.g., pause simvastatin or switch to azithromycin) only if it is explained clearly.' },
   { id: 'rx-otc', group: 'pharmacy', icon: '🤧', titleFa: 'توصیه بدون نسخه', descFa: 'مشتری برای سرماخوردگی دارو می‌خواهد.', opener: "Hi, I've had a terrible cold for three days. What's the strongest thing you've got?", brief: 'Role-play: you are a customer (Tom, 28) with a cold for 3 days: blocked nose, sore throat, mild fever. You have high blood pressure and take amlodipine, but only say so if asked. You want something strong. Stay in character.' },
 ]
+
+const PART1_TOPICS = ['your studies', 'your hometown', 'free time', 'technology and your phone', 'food and cooking', 'sleep', 'sport and exercise', 'music', 'friends', 'weather and seasons', 'shopping', 'reading', 'travel', 'mornings and daily routine', 'social media', 'learning languages', 'public transport', 'photographs', 'gifts', 'noise']
+
+const pick = <T,>(xs: T[], n: number) => [...xs].sort(() => Math.random() - 0.5).slice(0, n)
+
+/**
+ * The mode with this session's content filled in: Part 1 gets three random familiar topics,
+ * Part 2 gets a cue card the learner has not had recently. Call once per session.
+ */
+export function sessionMode(id: string, recentCues: string[] = []): Mode {
+  const m = modeById(id)
+  if (m.id === 'ielts1') {
+    const topics = pick(PART1_TOPICS.slice(1), 2)
+    return { ...m, brief: m.brief.replace('on 2-3 familiar topics (studies, hometown, free time, technology, food)', `on these topics, in this order: ${PART1_TOPICS[0]}, then ${topics.join(', then ')} (about 3-4 questions each)`) }
+  }
+  if (m.id === 'ielts2') {
+    const fresh = CUES.filter(c => !recentCues.includes(c.topic))
+    const c = pick(fresh.length ? fresh : CUES, 1)[0]
+    const opener = `Now I'm going to give you a topic, and I'd like you to talk about it for one to two minutes. Here's your topic:\n\n${c.topic}\nYou should say:\n${c.points.map(p => `• ${p}`).join('\n')}\nand explain how you feel about it.`
+    return { ...m, opener, cue: c.topic, brief: `${m.brief} The cue card was: ${c.topic}` }
+  }
+  return m
+}
 
 export const modeById = (id: string) => MODES.find(m => m.id === id) ?? MODES[0]
 
@@ -24,6 +49,7 @@ export const ERROR_CATEGORIES: Record<string, string> = {
   verb_patterns: 'الگوی فعل (to / ing)',
   conditionals: 'جمله‌های شرطی',
   questions: 'ساخت سؤال',
+  pronouns: 'ضمیرها (he / she / it)',
   pronunciation: 'تلفظ',
   other: 'سایر',
 }

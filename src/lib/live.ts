@@ -14,6 +14,8 @@ export interface LiveOptions {
   system: string
   /** First line Emma says, so the session opens like a normal Talk session */
   opener?: string
+  /** Instead of a fixed opener: an instruction for how Emma should open the session */
+  kickoff?: string
 }
 
 export interface LiveEvents {
@@ -74,6 +76,13 @@ export class LiveSession {
   private openerSent = false
   state: LiveState = 'connecting'
 
+  // The learner's own voice, kept (16 kHz) so the report can use a word-for-word transcript:
+  // the live transcription is tuned for meaning and can silently fix their grammar.
+  private speech: Int16Array[] = []
+  private speechLen = 0
+  private hang = 0
+  private pre: Int16Array | null = null
+
   private o: LiveOptions
   private ev: LiveEvents
   constructor(o: LiveOptions, ev: LiveEvents) { this.o = o; this.ev = ev }
@@ -90,6 +99,7 @@ export class LiveSession {
     this.node = new AudioWorkletNode(this.ctx, 'pcm-out')
     this.node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; peak: number }>) => {
       this.ev.onLevel?.(this.muted ? 0 : e.data.peak)
+      if (!this.muted) this.keepSpeech(new Int16Array(e.data.pcm), e.data.peak)
       if (!this.ready || this.muted || this.ws?.readyState !== WebSocket.OPEN) return
       this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(e.data.pcm), mimeType: `audio/pcm;rate=${this.ctx!.sampleRate}` } } }))
     }
@@ -99,6 +109,44 @@ export class LiveSession {
     sink.gain.value = 0
     this.node.connect(sink).connect(this.ctx.destination)
     this.connect()
+  }
+
+  /**
+   * Simple voice activity gate: keep 40 ms chunks while the learner is talking, plus 0.6 s after and one chunk before.
+   * While Emma is speaking only clearly louder input counts, so her voice leaking through the speaker is not kept.
+   */
+  private keepSpeech(chunk: Int16Array, peak: number) {
+    const MAX = 16000 * 60 * 25 // 25 minutes of speech
+    if (!this.ctx || this.speechLen >= MAX) return
+    const loud = peak > (this.state === 'speaking' ? 0.12 : 0.025)
+    if (loud) {
+      if (this.hang === 0 && this.pre) this.push16k(this.pre)
+      this.hang = 15
+    }
+    if (this.hang > 0) { this.push16k(chunk); this.hang-- } else this.pre = chunk
+  }
+
+  private push16k(chunk: Int16Array) {
+    const ratio = this.ctx!.sampleRate / 16000
+    const n = Math.floor(chunk.length / ratio)
+    const out = new Int16Array(n)
+    for (let i = 0; i < n; i++) {
+      // average the samples that fall into this output sample (a crude low-pass before decimating)
+      const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio))
+      let sum = 0
+      for (let j = a; j < b && j < chunk.length; j++) sum += chunk[j]
+      out[i] = sum / (b - a)
+    }
+    this.speech.push(out)
+    this.speechLen += n
+  }
+
+  /** Everything the learner said in this session, as 16 kHz mono samples (silence left out). */
+  learnerAudio(): Int16Array {
+    const all = new Int16Array(this.speechLen)
+    let o = 0
+    for (const c of this.speech) { all.set(c, o); o += c.length }
+    return all
   }
 
   private connect() {
@@ -131,9 +179,10 @@ export class LiveSession {
       if (m.setupComplete) {
         this.ready = true
         this.setState('listening')
-        if (this.o.opener && !this.openerSent) {
+        if ((this.o.kickoff || this.o.opener) && !this.openerSent) {
           this.openerSent = true
-          ws.send(JSON.stringify({ realtimeInput: { text: `(Session start. Say this opening line to the learner, word for word, and then wait: "${this.o.opener}")` } }))
+          const text = this.o.kickoff ?? `(Session start. Say this opening line to the learner, word for word, and then wait: "${this.o.opener}")`
+          ws.send(JSON.stringify({ realtimeInput: { text } }))
         }
       }
       if (m.goAway) this.reconnectSoon()

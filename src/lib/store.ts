@@ -122,6 +122,7 @@ export const bumpDay = (patch: Partial<DayStat>) =>
     const k = todayKey()
     const d = s.days[k] ?? { minutes: 0, reviews: 0, talkTurns: 0, pronTries: 0 }
     s.days[k] = {
+      ...d,
       minutes: d.minutes + (patch.minutes ?? 0),
       reviews: d.reviews + (patch.reviews ?? 0),
       talkTurns: d.talkTurns + (patch.talkTurns ?? 0),

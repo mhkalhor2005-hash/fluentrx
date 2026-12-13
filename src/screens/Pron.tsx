@@ -68,7 +68,7 @@ export function SayCheck({ target, compact = false, onScore }: { target: string;
       lis.current = null
     }
     if ((!cands[0] || apiStt()) && blob && hasAi()) {
-      try { cands = [await transcribe(blob, target)] } catch (e) { toast(aiErrorFa(e)) }
+      try { cands = [await transcribe(blob)] } catch (e) { toast(aiErrorFa(e)) }
     }
     const b = bestOf(target, cands.filter(Boolean))
     setRes({ ...b, heard: cands[0] ?? '' })

@@ -77,6 +77,12 @@ export interface SessionReport {
   errors: { wrong: string; right: string; category: string; labelFa: string; explainFa: string }[]
   phrases: { phrase: string; meaningFa: string; example: string }[]
   nextFocusFa: string
+  /** For Emma next time: what to practise, in English */
+  nextFocusEn?: string
+  /** New things the learner said about themselves, in English, kept as Emma's memory */
+  learnerFacts?: string[]
+  /** 'verbatim': errors come from a word-for-word transcript of the learner's recorded voice; 'auto': from the live/browser transcript */
+  source?: 'verbatim' | 'auto'
 }
 
 export interface SessionLog {
@@ -86,6 +92,8 @@ export interface SessionLog {
   minutes: number
   turns: number
   report?: SessionReport
+  /** Part 2 cue card used in this session, so the next one is different */
+  cue?: string
 }
 
 export interface DayStat {
@@ -132,4 +140,6 @@ export interface AppState {
   weeklyFocus?: { week: string; category: string; labelFa: string }
   checkpoints: Checkpoint[]
   fluency: FluencyLog[]
+  /** Emma's long-term memory of the learner; the learner can see and delete it in Me */
+  memory?: { facts: string[] }
 }

@@ -132,8 +132,8 @@ async function whisper(base: string, key: string, model: string, blob: Blob, pro
   return ((j.text ?? '') as string).trim()
 }
 
-/** Decode any recorded audio and re-encode it as 16 kHz mono WAV, which every speech API accepts. */
-export async function toWav(blob: Blob): Promise<Blob> {
+/** Decode any recorded audio to 16 kHz mono samples. */
+export async function toPcm16k(blob: Blob): Promise<Float32Array> {
   const AC: typeof AudioContext = (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)
   const ctx = new AC()
   const buf = await ctx.decodeAudioData(await blob.arrayBuffer())
@@ -144,15 +144,38 @@ export async function toWav(blob: Blob): Promise<Blob> {
   src.buffer = buf
   src.connect(off.destination)
   src.start()
-  const pcm = (await off.startRendering()).getChannelData(0)
+  return (await off.startRendering()).getChannelData(0)
+}
+
+/** 16-bit mono WAV from samples (floats in -1..1, or Int16). */
+export function wavBlob(pcm: Float32Array | Int16Array, rate = 16000): Blob {
   const out = new DataView(new ArrayBuffer(44 + pcm.length * 2))
   const w = (o: number, str: string) => [...str].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)))
   w(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ')
   out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true)
   out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true)
   w(36, 'data'); out.setUint32(40, pcm.length * 2, true)
-  for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true)
+  const int = pcm instanceof Int16Array
+  for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, int ? pcm[i] : Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true)
   return new Blob([out], { type: 'audio/wav' })
+}
+
+/** Decode any recorded audio and re-encode it as 16 kHz mono WAV, which every speech API accepts. */
+export const toWav = async (blob: Blob) => (blob.type === 'audio/wav' ? blob : wavBlob(await toPcm16k(blob)))
+
+/**
+ * Word-for-word transcript of everything the learner said in a session, from their recorded voice (16 kHz Int16).
+ * Sent in pieces of about 2.5 minutes, so each request stays small; a 15-minute talk costs 2-4 requests.
+ */
+export async function transcribeSession(pcm: Int16Array, rate = 16000): Promise<string> {
+  const piece = rate * 150
+  const parts: string[] = []
+  for (let i = 0; i < pcm.length; i += piece) {
+    const chunk = pcm.subarray(i, i + piece)
+    if (chunk.length < rate) continue // under a second: nothing to transcribe
+    parts.push(await transcribe(wavBlob(chunk, rate)))
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim()
 }
 
 const b64 = async (blob: Blob) => {
