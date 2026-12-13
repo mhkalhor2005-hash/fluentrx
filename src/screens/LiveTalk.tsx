@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, faNum, toast } from '../components/ui'
-import { modeById } from '../data/tutor'
+import { sessionMode } from '../data/tutor'
+import { hasMemory } from '../lib/memory'
 import { aiErrorFa, chatReport, parseJson } from '../lib/ai'
 import { LiveSession, type LiveState } from '../lib/live'
 import { liveTutorSystem, reportMessages, sanitizeReport } from '../lib/prompts'
@@ -9,14 +10,14 @@ import { micErrorFa } from '../lib/speech'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import type { SessionReport } from '../lib/types'
 import { useNav } from '../nav'
-import Talk, { Report, TypingDots, saveSessionReport } from './Talk'
+import Talk, { Report, TypingDots, recentCues, saveSessionReport } from './Talk'
 
 type Turn = { role: 'user' | 'assistant'; content: string; done: boolean }
 
 /** Tutor session over the Gemini Live API: you just talk, Emma answers in a natural voice, and can be interrupted. */
 export default function LiveTalk({ modeId }: { modeId: string }) {
   const nav = useNav()
-  const mode = modeById(modeId)
+  const [mode] = useState(() => sessionMode(modeId, recentCues()))
   const [turns, setTurns] = useState<Turn[]>([])
   const [state, setLs] = useState<LiveState | 'prep' | 'idle' | 'report'>(mode.prepSeconds ? 'prep' : 'idle')
   const [prepLeft, setPrepLeft] = useState(mode.prepSeconds ?? 0)
@@ -47,8 +48,13 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     setNeedTap(false)
     // In Part 2 the cue card was already on screen during the prep minute.
     const opener = mode.prepSeconds ? 'Alright, your minute is up. You can start speaking now.' : mode.opener
+    // In free talk Emma opens like a tutor who knows you: by name, with something she remembers.
+    const name = getState().profile?.name
+    const kickoff = mode.id === 'free' && hasMemory(getState())
+      ? `(Session start. Greet ${name || 'the learner'} warmly in one short sentence, bring up one thing you remember about them or the focus agreed last time, and ask one open question about it. Then wait.)`
+      : undefined
     const sess = new LiveSession(
-      { apiKey: s.apiKey, model: s.liveModel, voice: s.geminiVoice || 'Despina', system: liveTutorSystem(getState(), mode), opener },
+      { apiKey: s.apiKey, model: s.liveModel, voice: s.geminiVoice || 'Despina', system: liveTutorSystem(getState(), mode), opener, kickoff },
       {
         onState: st => setLs(st),
         onUserText: (t, final) => { upsert('user', t, final); if (final) bumpDay({ talkTurns: 1 }) },
@@ -95,23 +101,23 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     const all = turnsRef.current.filter(t => t.content.trim())
     const userTurns = all.filter(t => t.role === 'user')
     if (userTurns.length < 2) {
-      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length }) })
+      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length, cue: mode.cue }) })
       nav.close()
       return
     }
     setLs('report'); setReportBusy(true)
     try {
-      const raw = await chatReport(reportMessages(getState(), mode, all), { json: true, temperature: 0.2, maxTokens: 1400 })
+      const raw = await chatReport(reportMessages(getState(), mode, all, true), { json: true, temperature: 0.2, maxTokens: 1400 })
       const r = sanitizeReport(parseJson(raw))
       setReport(r)
       saveSessionReport(mode, r, minutes, userTurns.length)
     } catch (e) {
       toast(aiErrorFa(e))
-      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length }) })
+      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length, cue: mode.cue }) })
     } finally { setReportBusy(false) }
   }
 
-  if (classic) return <Talk modeId={modeId} />
+  if (classic) return <Talk modeId={modeId} preset={mode} />
   if (state === 'report') return <Report r={report} busy={reportBusy} onClose={() => nav.close()} />
 
   const status = state === 'connecting' ? 'در حال وصل شدن…'

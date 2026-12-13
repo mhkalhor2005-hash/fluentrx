@@ -14,6 +14,8 @@ export interface LiveOptions {
   system: string
   /** First line Emma says, so the session opens like a normal Talk session */
   opener?: string
+  /** Instead of a fixed opener: an instruction for how Emma should open the session */
+  kickoff?: string
 }
 
 export interface LiveEvents {
@@ -131,9 +133,10 @@ export class LiveSession {
       if (m.setupComplete) {
         this.ready = true
         this.setState('listening')
-        if (this.o.opener && !this.openerSent) {
+        if ((this.o.kickoff || this.o.opener) && !this.openerSent) {
           this.openerSent = true
-          ws.send(JSON.stringify({ realtimeInput: { text: `(Session start. Say this opening line to the learner, word for word, and then wait: "${this.o.opener}")` } }))
+          const text = this.o.kickoff ?? `(Session start. Say this opening line to the learner, word for word, and then wait: "${this.o.opener}")`
+          ws.send(JSON.stringify({ realtimeInput: { text } }))
         }
       }
       if (m.goAway) this.reconnectSoon()

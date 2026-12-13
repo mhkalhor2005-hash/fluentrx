@@ -1,7 +1,8 @@
 import { motion } from 'motion/react'
 import { useRef } from 'react'
 import { Button, Card, En, Page, Pill, Stagger, faNum, item, toast } from '../components/ui'
-import { exportData, importData, resetAll, todayKey, useApp } from '../lib/store'
+import { exportData, importData, resetAll, setState, todayKey, useApp } from '../lib/store'
+import { rankedErrors } from '../lib/memory'
 import { streakInfo } from '../lib/streak'
 import { useNav } from '../nav'
 
@@ -14,7 +15,8 @@ export default function Me() {
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const k = todayKey(d); return { k, m: s.days[k]?.minutes ?? 0, wd: d.getDay() } })
   const maxM = Math.max(10, ...days.map(d => d.m))
   const bands = s.sessions.filter(x => x.report).slice(-12).map(x => x.report!.band)
-  const errs = Object.values(s.errors).sort((a, b) => b.count - a.count).slice(0, 6)
+  const errs = rankedErrors(s).slice(0, 6)
+  const facts = s.memory?.facts ?? []
   const maxE = Math.max(1, ...errs.map(e => e.count))
   const WD = ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش']
 
@@ -110,7 +112,7 @@ export default function Me() {
           <motion.div variants={item}>
             <Card>
               <p className="font-extrabold">پروفایل خطا</p>
-              <p className="mt-1 text-xs text-slate-400">معلم روی پرتکرارترین‌ها تمرکز می‌کند.</p>
+              <p className="mt-1 text-xs text-slate-400">به ترتیب اهمیت: خطاهای پرتکرار و تازه بالاترند. معلم روی همین‌ها تمرکز می‌کند.</p>
               <div className="mt-4 space-y-3">
                 {errs.map(e => (
                   <div key={e.category}>
@@ -123,6 +125,23 @@ export default function Me() {
             </Card>
           </motion.div>
         )}
+
+        <motion.div variants={item}>
+          <Card>
+            <p className="font-extrabold">چیزهایی که Emma از تو یادش است</p>
+            <p className="mt-1 text-xs leading-5 text-slate-400">بعد از هر جلسه، چیزهایی که درباره خودت گفتی اینجا ذخیره می‌شود تا Emma جلسه بعد ادامه بدهد. فقط روی همین دستگاه می‌ماند؛ هر کدام را نخواستی پاک کن.</p>
+            {facts.length ? (
+              <ul className="mt-3 space-y-2">
+                {facts.map(f => (
+                  <li key={f} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2">
+                    <span dir="ltr" className="en flex-1 text-left text-sm">{f}</span>
+                    <button aria-label="پاک کردن" className="text-slate-500" onClick={() => setState(x => { x.memory = { facts: (x.memory?.facts ?? []).filter(y => y !== f) } })}>✕</button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-3 text-sm text-slate-500">هنوز چیزی نیست. بعد از اولین گزارش جلسه پر می‌شود.</p>}
+          </Card>
+        </motion.div>
 
         <motion.div variants={item}>
           <Card className="space-y-2">

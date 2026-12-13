@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
-import { modeById, ERROR_CATEGORIES, type Mode } from '../data/tutor'
+import { sessionMode, ERROR_CATEGORIES, type Mode } from '../data/tutor'
 import { aiErrorFa, chat, chatReport, chatStream, hasAi, hasStt, parseJson, transcribe, type ChatMsg } from '../lib/ai'
 import { reportMessages, sanitizeReport, tutorSystem } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { addCard } from '../lib/srs'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import { weekKey } from '../lib/streak'
+import { mergeFacts, rankedErrors } from '../lib/memory'
 import type { SessionReport } from '../lib/types'
 import { useNav } from '../nav'
 
@@ -18,9 +19,11 @@ const splitFix = (t: string) => {
   return m ? { text: t.slice(0, m.index).trim(), fix: m[1].trim() } : { text: t.trim(), fix: undefined }
 }
 
-export default function Talk({ modeId }: { modeId: string }) {
+export const recentCues = () => getState().sessions.slice(-12).map(x => x.cue).filter((c): c is string => !!c)
+
+export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode }) {
   const nav = useNav()
-  const mode = modeById(modeId)
+  const [mode] = useState(() => preset ?? sessionMode(modeId, recentCues()))
   const [turns, setTurns] = useState<Turn[]>([{ role: 'assistant', content: mode.opener }])
   const [phase, setPhase] = useState<'prep' | 'idle' | 'listening' | 'thinking' | 'speaking' | 'report'>(mode.prepSeconds ? 'prep' : 'idle')
   const [prepLeft, setPrepLeft] = useState(mode.prepSeconds ?? 0)
@@ -129,7 +132,7 @@ export default function Talk({ modeId }: { modeId: string }) {
     bumpDay({ minutes })
     const userTurns = turns.filter(t => t.role === 'user')
     if (userTurns.length < 2 || !hasAi()) {
-      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length }) })
+      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length, cue: mode.cue }) })
       nav.close()
       return
     }
@@ -141,7 +144,7 @@ export default function Talk({ modeId }: { modeId: string }) {
       saveSessionReport(mode, r, minutes, userTurns.length)
     } catch (e) {
       toast(aiErrorFa(e))
-      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length }) })
+      setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length, cue: mode.cue }) })
     } finally { setReportBusy(false) }
   }
 
@@ -224,7 +227,8 @@ export default function Talk({ modeId }: { modeId: string }) {
 
 export function saveSessionReport(mode: Mode, r: SessionReport, minutes: number, n: number) {
   setState(s => {
-    s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: n, report: r })
+    s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: n, report: r, cue: mode.cue })
+    if (r.learnerFacts?.length) s.memory = { facts: mergeFacts(s.memory?.facts ?? [], r.learnerFacts) }
     for (const e of r.errors) {
       const cat = ERROR_CATEGORIES[e.category] ? e.category : 'other'
       const st = s.errors[cat] ?? { category: cat, labelFa: ERROR_CATEGORIES[cat], count: 0, lastSeen: '', examples: [] }
@@ -232,7 +236,7 @@ export function saveSessionReport(mode: Mode, r: SessionReport, minutes: number,
       st.examples = [{ wrong: e.wrong, right: e.right }, ...st.examples].slice(0, 5)
       s.errors[cat] = st
     }
-    const top = Object.values(s.errors).filter(e => e.category !== 'other' && e.category !== 'pronunciation').sort((a, b) => b.count - a.count)[0]
+    const top = rankedErrors(s, ['other', 'pronunciation'])[0]
     if (top && s.weeklyFocus?.week !== weekKey()) s.weeklyFocus = { week: weekKey(), category: top.category, labelFa: top.labelFa }
   })
   r.errors.forEach(e => addCard({ kind: 'error', front: e.right, back: `${e.explainFa}\n✗ ${e.wrong}`, source: mode.id }))
