@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { AppState, DayStat } from './types'
-import { presetOf } from './providers'
+import { GEMINI_LIVE_MODEL, presetOf } from './providers'
 
 const KEY = 'fluentrx:v1'
 
@@ -21,6 +21,10 @@ const defaultState = (): AppState => {
       voiceName: '',
       speechRate: 1,
       groqKey: '',
+      liveVoice: true,
+      liveModel: GEMINI_LIVE_MODEL,
+      geminiVoice: 'Despina',
+      reportModel: p.reportModel ?? '',
     },
     cards: [],
     errors: {},
@@ -48,13 +52,32 @@ const load = (): AppState => {
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as AppState
     const base = defaultState()
-    return revive({ ...base, ...parsed, settings: { ...base.settings, ...parsed.settings } })
+    const settings = { ...base.settings, ...parsed.settings }
+    // Older builds defaulted to gemini-flash-latest for every call: on the free tier that is only 20 requests a day.
+    if (settings.provider === 'gemini' && settings.chatModel === 'gemini-flash-latest') settings.chatModel = base.settings.chatModel
+    if (settings.provider === 'gemini' && !settings.sttModel) settings.sttModel = base.settings.sttModel
+    return revive({ ...base, ...parsed, settings })
   } catch {
     return defaultState()
   }
 }
 
-let state: AppState = load()
+/**
+ * One-tap setup: a link ending in #gemini=KEY stores the key on this device and is then removed from the address bar.
+ * The part after # never reaches any server.
+ */
+const importKeyFromHash = (s: AppState): AppState => {
+  if (typeof location === 'undefined') return s
+  const m = /[#&]gemini=([A-Za-z0-9._-]{20,})/.exec(location.hash)
+  if (!m) return s
+  const p = presetOf('gemini')
+  s.settings = { ...s.settings, provider: 'gemini', baseUrl: p.baseUrl, apiKey: m[1], chatModel: p.chatModel, sttModel: p.sttModel, reportModel: p.reportModel ?? '', liveVoice: true }
+  history.replaceState(null, '', location.pathname + location.search)
+  try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ }
+  return s
+}
+
+let state: AppState = importKeyFromHash(load())
 const listeners = new Set<() => void>()
 
 export const getState = () => state

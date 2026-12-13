@@ -8,6 +8,8 @@ import Onboarding from './screens/Onboarding'
 import Today from './screens/Today'
 import Tutor from './screens/Tutor'
 import Talk from './screens/Talk'
+import LiveTalk from './screens/LiveTalk'
+import { liveReady } from './lib/ai'
 import Review from './screens/Review'
 import Pron from './screens/Pron'
 import Me from './screens/Me'
@@ -56,7 +58,7 @@ export default function App() {
         <>
           <AnimatePresence mode="wait">
             {overlay?.kind === 'placement' ? <Placement key="placement" />
-              : overlay?.kind === 'talk' ? <Talk key={'talk' + overlay.modeId} modeId={overlay.modeId} />
+              : overlay?.kind === 'talk' ? (liveReady() ? <LiveTalk key={'live' + overlay.modeId} modeId={overlay.modeId} /> : <Talk key={'talk' + overlay.modeId} modeId={overlay.modeId} />)
               : overlay?.kind === 'settings' ? <Settings key="settings" />
               : overlay?.kind === 'quiz' ? <Quiz key="quiz" />
               : overlay?.kind === 'checkpoint' ? <Checkpoint key="checkpoint" />

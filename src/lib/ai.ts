@@ -15,6 +15,13 @@ export const hasAi = () => {
   return !!(s.apiKey && s.baseUrl && s.chatModel)
 }
 
+/** Real-time voice sessions: Gemini key + Live switched on + a browser that can stream audio. */
+export const liveReady = () => {
+  const s = getState().settings
+  return s.provider === 'gemini' && !!s.apiKey && s.liveVoice && !!s.liveModel
+    && typeof WebSocket !== 'undefined' && typeof AudioWorkletNode !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+}
+
 /** Whether some AI speech-to-text route is configured (Groq key, Gemini audio, or a Whisper model). */
 export const hasStt = () => {
   const s = getState().settings
@@ -29,11 +36,11 @@ const reasoningExtras = (s: { provider: string; chatModel: string }, maxTokens: 
 
 const url = (base: string, path: string) => base.replace(/\/+$/, '') + path
 
-const headers = (key: string) => ({
+// Only OpenRouter wants the attribution headers; Google's CORS preflight rejects any header it does not know.
+const headers = (key: string): Record<string, string> => ({
   Authorization: `Bearer ${key}`,
   'Content-Type': 'application/json',
-  'HTTP-Referer': location.origin,
-  'X-Title': 'FluentRx',
+  ...(getState().settings.provider === 'openrouter' ? { 'HTTP-Referer': location.origin, 'X-Title': 'FluentRx' } : {}),
 })
 
 async function fail(r: Response): Promise<never> {
@@ -45,14 +52,14 @@ async function fail(r: Response): Promise<never> {
   throw new AiError(msg)
 }
 
-export async function chat(messages: ChatMsg[], opts: { json?: boolean; temperature?: number; maxTokens?: number; signal?: AbortSignal } = {}) {
+export async function chat(messages: ChatMsg[], opts: { json?: boolean; temperature?: number; maxTokens?: number; signal?: AbortSignal; model?: string } = {}) {
   const s = cfg()
   const r = await fetch(url(s.baseUrl, '/chat/completions'), {
     method: 'POST',
     headers: headers(s.apiKey),
     signal: opts.signal,
     body: JSON.stringify({
-      model: s.chatModel,
+      model: opts.model || s.chatModel,
       messages,
       temperature: opts.temperature ?? 0.7,
       ...reasoningExtras(s, opts.maxTokens ?? 600),
@@ -62,6 +69,17 @@ export async function chat(messages: ChatMsg[], opts: { json?: boolean; temperat
   if (!r.ok) await fail(r)
   const j = await r.json()
   return (j.choices?.[0]?.message?.content ?? '') as string
+}
+
+/** For the once-per-session report: the stronger report model, or the chat model when its daily quota is used up. */
+export async function chatReport(messages: ChatMsg[], opts: { json?: boolean; temperature?: number; maxTokens?: number } = {}) {
+  const s = cfg()
+  if (s.reportModel && s.reportModel !== s.chatModel) {
+    try { return await chat(messages, { ...opts, model: s.reportModel }) } catch (e) {
+      if (!(e instanceof AiError) || !/^(429|404|503)/.test(e.message)) throw e
+    }
+  }
+  return chat(messages, opts)
 }
 
 export async function* chatStream(messages: ChatMsg[], signal?: AbortSignal) {
@@ -151,6 +169,22 @@ const b64 = async (blob: Blob) => {
 export async function transcribe(blob: Blob, prompt?: string) {
   const s = getState().settings
   if (s.groqKey) return whisper('https://api.groq.com/openai/v1', s.groqKey, 'whisper-large-v3-turbo', blob, prompt)
+  if (s.provider === 'gemini' && s.apiKey && s.sttModel) {
+    // Gemini's dedicated speech-to-text model: verbatim transcripts, 300 a day on the free tier.
+    const wav = await toWav(blob)
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${s.sttModel}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': s.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: await b64(wav) } }] }] }),
+    })
+    if (r.ok) {
+      const j = await r.json()
+      const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[]
+      return parts.map(p => p.text ?? '').join(' ').trim()
+    }
+    if (r.status !== 404 && r.status !== 429) await fail(r)
+    // model gone or quota used up: fall through to the chat model's audio understanding
+  }
   if (s.provider === 'gemini' && s.apiKey) {
     const wav = await toWav(blob)
     const r = await fetch(url(s.baseUrl, '/chat/completions'), {

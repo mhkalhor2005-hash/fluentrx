@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Bar, Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
 import { GRAMMAR, LISTENING, SPEAKING_PROMPT, VOCAB, bandFromLevelNum, grammarLevel, listeningLevel, numLevel, vocabLevel } from '../data/placement'
-import { chat, hasAi, hasStt, parseJson, transcribe, aiErrorFa } from '../lib/ai'
+import { chatReport, hasAi, hasStt, parseJson, transcribe, aiErrorFa } from '../lib/ai'
 import { speakingRatingMessages } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { setState, getState } from '../lib/store'
@@ -41,7 +41,7 @@ export default function Placement() {
       if (hasAi()) {
         try {
           const r = parseJson<{ cefr: Level; band: number; fc: number; lr: number; gra: number; p: number; notesFa: string }>(
-            await chat(speakingRatingMessages(SPEAKING_PROMPT, speaking.text, speaking.seconds), { json: true, temperature: 0.2 }))
+            await chatReport(speakingRatingMessages(SPEAKING_PROMPT, speaking.text, speaking.seconds), { json: true, temperature: 0.2 }))
           speakingRes = { ...r, byAi: true }
         } catch (e) { toast(aiErrorFa(e)) }
       }

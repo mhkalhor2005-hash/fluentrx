@@ -36,6 +36,13 @@ export interface Settings {
   speechRate: number
   /** Optional free Groq key used only for Whisper speech recognition */
   groqKey: string
+  /** Gemini only: talk to Emma through the Live API (real-time voice, no daily cap on the free tier) */
+  liveVoice: boolean
+  liveModel: string
+  /** Gemini prebuilt voice name for Emma in live sessions */
+  geminiVoice: string
+  /** Stronger model used once per session for the report; falls back to chatModel when its quota is used up */
+  reportModel: string
 }
 
 export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron'

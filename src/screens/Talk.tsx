@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
-import { modeById, ERROR_CATEGORIES } from '../data/tutor'
-import { aiErrorFa, chat, chatStream, hasAi, hasStt, parseJson, transcribe, type ChatMsg } from '../lib/ai'
+import { modeById, ERROR_CATEGORIES, type Mode } from '../data/tutor'
+import { aiErrorFa, chat, chatReport, chatStream, hasAi, hasStt, parseJson, transcribe, type ChatMsg } from '../lib/ai'
 import { reportMessages, sanitizeReport, tutorSystem } from '../lib/prompts'
 import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { addCard } from '../lib/srs'
@@ -135,31 +135,14 @@ export default function Talk({ modeId }: { modeId: string }) {
     }
     setPhase('report'); setReportBusy(true)
     try {
-      const raw = await chat(reportMessages(getState(), mode, turns), { json: true, temperature: 0.2, maxTokens: 1400 })
+      const raw = await chatReport(reportMessages(getState(), mode, turns), { json: true, temperature: 0.2, maxTokens: 1400 })
       const r = sanitizeReport(parseJson(raw))
       setReport(r)
-      applyReport(r, minutes, userTurns.length)
+      saveSessionReport(mode, r, minutes, userTurns.length)
     } catch (e) {
       toast(aiErrorFa(e))
       setState(s => { s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: userTurns.length }) })
     } finally { setReportBusy(false) }
-  }
-
-  const applyReport = (r: SessionReport, minutes: number, n: number) => {
-    setState(s => {
-      s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: n, report: r })
-      for (const e of r.errors) {
-        const cat = ERROR_CATEGORIES[e.category] ? e.category : 'other'
-        const st = s.errors[cat] ?? { category: cat, labelFa: ERROR_CATEGORIES[cat], count: 0, lastSeen: '', examples: [] }
-        st.count += 1; st.lastSeen = new Date().toISOString()
-        st.examples = [{ wrong: e.wrong, right: e.right }, ...st.examples].slice(0, 5)
-        s.errors[cat] = st
-      }
-      const top = Object.values(s.errors).filter(e => e.category !== 'other' && e.category !== 'pronunciation').sort((a, b) => b.count - a.count)[0]
-      if (top && s.weeklyFocus?.week !== weekKey()) s.weeklyFocus = { week: weekKey(), category: top.category, labelFa: top.labelFa }
-    })
-    r.errors.forEach(e => addCard({ kind: 'error', front: e.right, back: `${e.explainFa}\n✗ ${e.wrong}`, source: mode.id }))
-    r.phrases.forEach(p => addCard({ kind: 'phrase', front: p.phrase, back: p.meaningFa, example: p.example, source: mode.id }))
   }
 
   if (phase === 'report') return <Report r={report} busy={reportBusy} onClose={() => nav.close()} />
@@ -239,13 +222,30 @@ export default function Talk({ modeId }: { modeId: string }) {
   )
 }
 
-const TypingDots = () => (
+export function saveSessionReport(mode: Mode, r: SessionReport, minutes: number, n: number) {
+  setState(s => {
+    s.sessions.push({ id: uid(), date: new Date().toISOString(), mode: mode.id, minutes, turns: n, report: r })
+    for (const e of r.errors) {
+      const cat = ERROR_CATEGORIES[e.category] ? e.category : 'other'
+      const st = s.errors[cat] ?? { category: cat, labelFa: ERROR_CATEGORIES[cat], count: 0, lastSeen: '', examples: [] }
+      st.count += 1; st.lastSeen = new Date().toISOString()
+      st.examples = [{ wrong: e.wrong, right: e.right }, ...st.examples].slice(0, 5)
+      s.errors[cat] = st
+    }
+    const top = Object.values(s.errors).filter(e => e.category !== 'other' && e.category !== 'pronunciation').sort((a, b) => b.count - a.count)[0]
+    if (top && s.weeklyFocus?.week !== weekKey()) s.weeklyFocus = { week: weekKey(), category: top.category, labelFa: top.labelFa }
+  })
+  r.errors.forEach(e => addCard({ kind: 'error', front: e.right, back: `${e.explainFa}\n✗ ${e.wrong}`, source: mode.id }))
+  r.phrases.forEach(p => addCard({ kind: 'phrase', front: p.phrase, back: p.meaningFa, example: p.example, source: mode.id }))
+}
+
+export const TypingDots = () => (
   <span className="inline-flex gap-1 py-2">
     {[0, 1, 2].map(i => <motion.span key={i} className="h-2 w-2 rounded-full bg-slate-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }} />)}
   </span>
 )
 
-function Report({ r, busy, onClose }: { r: SessionReport | null; busy: boolean; onClose: () => void }) {
+export function Report({ r, busy, onClose }: { r: SessionReport | null; busy: boolean; onClose: () => void }) {
   const crit = r ? [
     { k: 'روانی و انسجام', en: 'Fluency & Coherence', v: r.fc },
     { k: 'واژگان', en: 'Lexical Resource', v: r.lr },

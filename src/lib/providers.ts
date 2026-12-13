@@ -7,6 +7,7 @@ export interface ProviderPreset {
   chatModel: string
   sttModel: string
   ttsModel: string
+  reportModel?: string
   noteFa: string
   site?: string
 }
@@ -17,10 +18,12 @@ export const PROVIDERS: ProviderPreset[] = [
     id: 'gemini',
     nameFa: 'Gemini گوگل (رایگان)',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    chatModel: 'gemini-flash-latest',
-    sttModel: '',
+    // Free tier (Dec 2026): flash-lite 500 requests/day, flash only 20/day, so flash is kept for the once-per-session report.
+    chatModel: 'gemini-3.5-flash-lite',
+    reportModel: 'gemini-flash-latest',
+    sttModel: 'gemini-transcribe-1',
     ttsModel: '',
-    noteFa: 'رایگان و بدون کارت بانکی. با VPN (مثلاً سرور آمریکا یا آلمان) وارد aistudio.google.com شو، «Get API key» را بزن و کلید را اینجا بگذار. صدای تو را هم خود Gemini به متن تبدیل می‌کند.',
+    noteFa: 'رایگان و بدون کارت بانکی. با VPN (مثلاً سرور آمریکا یا آلمان) وارد aistudio.google.com شو، «Get API key» را بزن و کلید را اینجا بگذار. مکالمه زنده صوتی، تبدیل صدای تو به متن و گزارش جلسه همه با همین کلید کار می‌کند.',
     site: 'https://aistudio.google.com/apikey',
   },
   {
@@ -82,6 +85,20 @@ export const PROVIDERS: ProviderPreset[] = [
     ttsModel: '',
     noteFa: 'هر سرویسی که API سازگار با OpenAI دارد.',
   },
+]
+
+export const GEMINI_LIVE_MODEL = 'gemini-4-live'
+
+/** American (General American) Gemini voices that suit a tutor. */
+export const GEMINI_VOICES: { id: string; fa: string }[] = [
+  { id: 'Despina', fa: 'Despina · زن، معلم، آرام و شمرده' },
+  { id: 'Callirrhoe', fa: 'Callirrhoe · زن، دوستانه و راحت' },
+  { id: 'Aoede', fa: 'Aoede · زن، سبک و صمیمی' },
+  { id: 'Sulafat', fa: 'Sulafat · زن، گرم' },
+  { id: 'Kore', fa: 'Kore · زن، محکم و واضح' },
+  { id: 'Achird', fa: 'Achird · مرد، دوستانه و گرم' },
+  { id: 'Charon', fa: 'Charon · مرد، توضیح‌دهنده' },
+  { id: 'Puck', fa: 'Puck · مرد، پرانرژی' },
 ]
 
 export const presetOf = (id: ProviderId) => PROVIDERS.find(p => p.id === id) ?? PROVIDERS[0]
