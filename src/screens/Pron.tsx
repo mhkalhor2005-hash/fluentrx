@@ -4,7 +4,7 @@ import { Button, Card, IconBtn, MicIcon, Page, Pill, SpeakerIcon, faNum, toast }
 import { CLUSTERS, PAIRS, SHADOW, STRESS, type ShadowLine } from '../data/pron'
 import { bestOf, type WordResult } from '../lib/score'
 import { apiSttPreferred, listen, micErrorFa, record, speak, usVoices, type Listener, type Recording } from '../lib/speech'
-import { aiErrorFa, hasAi, transcribe } from '../lib/ai'
+import { aiErrorFa, hasStt, transcribe } from '../lib/ai'
 import { bumpDay, setState, useApp } from '../lib/store'
 
 type Tab = 'pairs' | 'stress' | 'clusters' | 'shadow'
@@ -67,7 +67,7 @@ export function SayCheck({ target, compact = false, onScore }: { target: string;
       try { const r = await lis.current.result; cands = [r.text, ...r.alternatives] } catch (e) { toast(micErrorFa(e)) }
       lis.current = null
     }
-    if ((!cands[0] || apiStt()) && blob && hasAi()) {
+    if ((!cands[0] || apiStt()) && blob && hasStt()) {
       try { cands = [await transcribe(blob)] } catch (e) { toast(aiErrorFa(e)) }
     }
     const b = bestOf(target, cands.filter(Boolean))

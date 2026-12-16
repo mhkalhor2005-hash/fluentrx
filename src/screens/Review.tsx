@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, IconBtn, Page, Pill, SpeakerIcon, faNum, Sheet, toast } from '../components/ui'
 import { addCard, dueCards, previewIntervals, review, Rating } from '../lib/srs'
 import { bumpDay, useApp } from '../lib/store'
@@ -11,7 +11,10 @@ const KIND_TONE: Record<CardKind, 'mint' | 'coral' | 'violet' | 'sky'> = { vocab
 
 export default function Review() {
   const cards = useApp(s => s.cards)
-  const due = useMemo(() => dueCards(cards), [cards])
+  // Re-check every 20 s: a card marked "یادم نبود" comes back a few minutes later, and should show up without leaving the tab.
+  const [tick, setTick] = useState(0)
+  useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 20000); return () => clearInterval(id) }, [])
+  const due = useMemo(() => dueCards(cards), [cards, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const [flipped, setFlipped] = useState(false)
   const [done, setDone] = useState(0)
   const [adding, setAdding] = useState(false)
