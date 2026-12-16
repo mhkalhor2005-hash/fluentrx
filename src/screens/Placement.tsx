@@ -1,13 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bar, Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
-import { GRAMMAR, LISTENING, SPEAKING_PROMPT, VOCAB, bandFromLevelNum, grammarLevel, listeningLevel, numLevel, vocabLevel } from '../data/placement'
-import { chatReport, hasAi, hasStt, parseJson, transcribe, aiErrorFa } from '../lib/ai'
+import { GRAMMAR, LISTENING, SPEAKING_PROMPT, VOCAB, bandFromLevelNum, grammarLevel, listeningLevel, numLevel, vocabLevel, vocabPctOf } from '../data/placement'
+import { chatReport, hasAi, parseJson, aiErrorFa } from '../lib/ai'
 import { speakingRatingMessages } from '../lib/prompts'
-import { apiSttPreferred, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
+import { speak, stopSpeaking } from '../lib/speech'
 import { setState, getState } from '../lib/store'
-import type { Level, Placement as P } from '../lib/types'
+import { LEVELS, type Level, type Placement as P } from '../lib/types'
+import { useCapture } from '../lib/useCapture'
 import { useNav } from '../nav'
+
+const half = (n: unknown) => { const x = Math.round(Number(n) * 2) / 2; return x >= 1 && x <= 9 ? x : 0 }
+// IELTS speaking band to CEFR, from the published IELTS-CEFR alignment.
+const levelFromBand = (b: number): Level => (b >= 8.5 ? 'C2' : b >= 7 ? 'C1' : b >= 5.5 ? 'B2' : b >= 4 ? 'B1' : b >= 3 ? 'A2' : 'A1')
 
 type Stage = 'intro' | 'vocab' | 'grammar' | 'listening' | 'speaking' | 'scoring' | 'result'
 const ORDER: Stage[] = ['vocab', 'grammar', 'listening', 'speaking']
@@ -29,20 +34,20 @@ export default function Placement() {
 
   const finish = async (speaking: { text: string; seconds: number } | null) => {
     setStage('scoring')
-    const real = VOCAB.map((v, i) => ({ v, ok: vocabAns[i] }))
-    const wordsPct = real.filter(x => x.v.real).filter(x => x.ok).length / VOCAB.filter(v => v.real).length
-    const nonPct = real.filter(x => !x.v.real).filter(x => x.ok).length / VOCAB.filter(v => !v.real).length
-    const vocabPct = Math.round(((wordsPct + nonPct) / 2) * 100)
+    const vocabPct = vocabPctOf(vocabAns)
     const gPct = Math.round((gAns.filter(Boolean).length / GRAMMAR.length) * 100)
     const lPct = Math.round((lAns.filter(Boolean).length / LISTENING.length) * 100)
-    const parts: [number, number][] = [[vocabLevel(vocabPct), 1], [grammarLevel(gAns), 1.2], [listeningLevel(lAns), 1]]
+    const parts: [number, number][] = [[vocabLevel(vocabAns), 1], [grammarLevel(gAns), 1.2], [listeningLevel(lAns), 1]]
     let speakingRes: P['speaking']
     if (speaking && speaking.text.trim()) {
       if (hasAi()) {
         try {
-          const r = parseJson<{ cefr: Level; band: number; fc: number; lr: number; gra: number; p: number; notesFa: string }>(
+          const r = parseJson<Record<string, unknown>>(
             await chatReport(speakingRatingMessages(SPEAKING_PROMPT, speaking.text, speaking.seconds), { json: true, temperature: 0.2 }))
-          speakingRes = { ...r, byAi: true }
+          // The model's answer is checked before it can move the level: an unknown CEFR label would otherwise count as 0.
+          const band = half(r.band)
+          const cefr = LEVELS.includes(r.cefr as Level) ? (r.cefr as Level) : levelFromBand(band)
+          if (band) speakingRes = { cefr, band, fc: half(r.fc) || band, lr: half(r.lr) || band, gra: half(r.gra) || band, p: half(r.p) || band, notesFa: String(r.notesFa ?? ''), byAi: true }
         } catch (e) { toast(aiErrorFa(e)) }
       }
       if (!speakingRes) {
@@ -56,7 +61,7 @@ export default function Placement() {
         const b = bandFromLevelNum(n)
         speakingRes = { cefr: lvl, band: b, fc: b, lr: b, gra: b, p: b, byAi: false, notesFa: `حدود ${faNum(Math.round(wpm))} کلمه در دقیقه. این تخمین فقط از سرعت و تنوع کلمات است؛ با کلید API ارزیابی دقیق‌تر می‌شود.` }
       }
-      const sNum = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(speakingRes.cefr) + 1
+      const sNum = LEVELS.indexOf(speakingRes.cefr) + 1
       parts.push([sNum, 1.5])
     }
     const avg = parts.reduce((a, [l, w]) => a + l * w, 0) / parts.reduce((a, [, w]) => a + w, 0)
@@ -182,45 +187,10 @@ function Listening({ i, onAnswer }: { i: number; onAnswer: (ok: boolean) => void
 }
 
 function Speaking({ onDone }: { onDone: (r: { text: string; seconds: number } | null) => void }) {
-  const [state, setS] = useState<'idle' | 'rec' | 'busy'>('idle')
-  const [secs, setSecs] = useState(0)
-  const [partial, setPartial] = useState('')
-  const [level, setLevel] = useState(0)
-  const recRef = useRef<Recording | null>(null)
-  const lisRef = useRef<Listener | null>(null)
-  const start0 = useRef(0)
-
-  useEffect(() => {
-    if (state !== 'rec') return
-    const id = setInterval(() => {
-      const s = Math.round((Date.now() - start0.current) / 1000)
-      setSecs(s)
-      setLevel(recRef.current?.level() ?? 0)
-      if (s >= 60) stop()
-    }, 120)
-    return () => clearInterval(id)
-  }, [state]) // eslint-disable-line
-
-  const start = async () => {
-    try {
-      recRef.current = await record()
-      const useBrowser = !apiSttPreferred()
-      if (useBrowser) lisRef.current = listen(setPartial)
-      start0.current = Date.now()
-      setS('rec')
-    } catch (e) { toast(micErrorFa(e)) }
-  }
-  const stop = async () => {
-    setS('busy')
-    const seconds = Math.max(1, Math.round((Date.now() - start0.current) / 1000))
-    const blob = await recRef.current?.stop()
-    let text = ''
-    if (lisRef.current) { lisRef.current.stop(); try { text = (await lisRef.current.result).text } catch { /* */ } }
-    if ((!text || apiSttPreferred()) && blob && hasStt()) {
-      try { text = await transcribe(blob) } catch (e) { toast(aiErrorFa(e)) }
-    }
-    onDone({ text: text || partial, seconds })
-  }
+  // Shared recorder: one stop only, and the microphone is released if the learner leaves mid-answer.
+  const cap = useCapture(60, onDone)
+  const state = cap.state, secs = cap.secs, partial = cap.partial, level = cap.level
+  const start = cap.start, stop = cap.stop
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

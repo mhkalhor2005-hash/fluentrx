@@ -82,28 +82,49 @@ export const bandFromLevelNum = (n: number) => {
   return 8.5
 }
 
-export const vocabLevel = (pct: number): number =>
-  pct >= 90 ? 5.5 : pct >= 80 ? 5 : pct >= 70 ? 4.5 : pct >= 60 ? 4 : pct >= 50 ? 3 : pct >= 40 ? 2.5 : 2
+// Share of a group of items really known, corrected for guessing: (hit rate - chance) / (1 - chance).
+const corrected = (hit: number, chance: number) => chance >= 1 ? 0 : Math.max(0, Math.min(1, (hit - chance) / (1 - chance)))
 
-export const grammarLevel = (answers: boolean[]): number => {
-  // Highest level where at least 60% of that level's items are right, with all lower levels passed.
+/** LexTALE-style percentage (mean of % words accepted and % non-words rejected), shown to the learner. */
+export const vocabPctOf = (answers: boolean[]) => {
+  const pct = (real: boolean) => {
+    const idx = VOCAB.map((v, i) => (v.real === real ? i : -1)).filter(i => i >= 0)
+    return idx.filter(i => answers[i]).length / idx.length
+  }
+  return Math.round(((pct(true) + pct(false)) / 2) * 100)
+}
+
+/**
+ * Vocabulary level from which frequency bands the learner knows. Every "yes" to a made-up word is a false alarm,
+ * and each band's hit rate is corrected by the false-alarm rate, so saying "yes" to everything scores nothing.
+ * Band 1 words are A2-B1, band 2 B2, band 3 C1, band 4 C2 (rough CEFR word lists); knowing rare words alone is
+ * capped at 5.5, because a vocabulary test cannot show C2 use. The plain LexTALE % is not used for the level:
+ * with this item set it is too easy (rejecting the made-up words alone gives 50%).
+ */
+export const vocabLevel = (answers: boolean[]): number => {
+  const fakes = VOCAB.map((v, i) => (!v.real ? i : -1)).filter(i => i >= 0)
+  const fa = fakes.filter(i => !answers[i]).length / fakes.length // "yes" to a fake word is a wrong answer
+  const known = (band: number) => {
+    const idx = VOCAB.map((v, i) => (v.real && v.band === band ? i : -1)).filter(i => i >= 0)
+    return corrected(idx.filter(i => answers[i]).length / idx.length, fa)
+  }
+  return Math.min(5.5, 1.5 + known(1) + 1.5 * known(2) + known(3) + 0.5 * known(4))
+}
+
+/**
+ * Level from leveled multiple-choice items: each level adds the share of its items really known (4 options, so 25%
+ * is chance). One slip on an easy item no longer drops the learner several levels, as a strict "pass every level
+ * below" rule would with only 1-6 items per level.
+ */
+const leveledScore = <T extends { level: Level }>(items: T[], answers: boolean[]) => {
   let lvl = 1
   for (const L of ['A2', 'B1', 'B2', 'C1'] as Level[]) {
-    const idx = GRAMMAR.map((g, i) => (g.level === L ? i : -1)).filter(i => i >= 0)
-    const right = idx.filter(i => answers[i]).length
-    if (right / idx.length >= 0.6) lvl = levelNum(L)
-    else break
+    const idx = items.map((g, i) => (g.level === L ? i : -1)).filter(i => i >= 0)
+    if (idx.length) lvl += corrected(idx.filter(i => answers[i]).length / idx.length, 0.25)
   }
   return lvl
 }
 
-export const listeningLevel = (answers: boolean[]): number => {
-  let lvl = 1
-  for (const L of ['A2', 'B1', 'B2', 'C1'] as Level[]) {
-    const idx = LISTENING.map((g, i) => (g.level === L ? i : -1)).filter(i => i >= 0)
-    if (idx.every(i => answers[i])) lvl = levelNum(L)
-    else if (idx.some(i => answers[i])) { lvl = levelNum(L) - 0.5; break }
-    else break
-  }
-  return lvl
-}
+export const grammarLevel = (answers: boolean[]): number => leveledScore(GRAMMAR, answers)
+
+export const listeningLevel = (answers: boolean[]): number => leveledScore(LISTENING, answers)

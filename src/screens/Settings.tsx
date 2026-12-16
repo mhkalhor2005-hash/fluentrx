@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Page, Pill, faNum, toast } from '../components/ui'
 import { GEMINI_LIVE_MODEL, GEMINI_VOICES, PROVIDERS, presetOf } from '../lib/providers'
 import { aiErrorFa, chat, listModels } from '../lib/ai'
-import { setState, useApp } from '../lib/store'
+import { getState, setState, useApp } from '../lib/store'
 import { browserSttSupported, speak, usVoices } from '../lib/speech'
 import type { ProviderId, Settings as S } from '../lib/types'
 import { useNav } from '../nav'
@@ -32,7 +32,16 @@ export default function Settings() {
     setF(x => ({ ...x, provider: id, baseUrl: p.baseUrl || x.baseUrl, chatModel: p.chatModel, sttModel: p.sttModel, ttsModel: p.ttsModel, reportModel: p.reportModel ?? '' }))
     setModels([])
   }
-  const save = (close = true) => { setState(s => { s.settings = f }); toast('ذخیره شد'); if (close) nav.close() }
+  // Pasted keys often carry a space or line break, which makes every request fail.
+  const clean = (x: S): S => ({ ...x, apiKey: x.apiKey.trim(), groqKey: x.groqKey.trim(), baseUrl: x.baseUrl.trim() })
+  const save = (close = true) => { setState(s => { s.settings = clean(f) }); toast('ذخیره شد'); if (close) nav.close() }
+  // Leaving with "بستن" or the phone's back button keeps what was typed (a pasted key used to be lost without "ذخیره").
+  const latest = useRef(f)
+  latest.current = f
+  useEffect(() => () => {
+    const x = clean(latest.current)
+    if (JSON.stringify(x) !== JSON.stringify(getState().settings)) setState(s => { s.settings = x })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchModels = async () => {
     setBusy('models')
@@ -46,7 +55,7 @@ export default function Settings() {
   }
   const test = async () => {
     setBusy('test')
-    setState(s => { s.settings = f })
+    setState(s => { s.settings = clean(f) })
     try { const r = await chat([{ role: 'user', content: 'Say "ready" in one word.' }], { maxTokens: 10 }); toast('اتصال برقرار است ✓ ' + r.slice(0, 20)) } catch (e) { toast(aiErrorFa(e)) } finally { setBusy('') }
   }
   const preset = presetOf(f.provider)

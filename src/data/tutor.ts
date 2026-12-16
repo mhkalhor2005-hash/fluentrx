@@ -24,13 +24,15 @@ const pick = <T,>(xs: T[], n: number) => [...xs].sort(() => Math.random() - 0.5)
 export function sessionMode(id: string, recentCues: string[] = []): Mode {
   const m = modeById(id)
   if (m.id === 'ielts1') {
+    const h = new Date().getHours()
+    const greeting = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
     const topics = pick(PART1_TOPICS.slice(1), 2)
-    return { ...m, brief: m.brief.replace('on 2-3 familiar topics (studies, hometown, free time, technology, food)', `on these topics, in this order: ${PART1_TOPICS[0]}, then ${topics.join(', then ')} (about 3-4 questions each)`) }
+    return { ...m, opener: m.opener.replace('Good evening', greeting), brief: m.brief.replace('on 2-3 familiar topics (studies, hometown, free time, technology, food)', `on these topics, in this order: ${PART1_TOPICS[0]}, then ${topics.join(', then ')} (about 3-4 questions each)`) }
   }
   if (m.id === 'ielts2') {
     const fresh = CUES.filter(c => !recentCues.includes(c.topic))
     const c = pick(fresh.length ? fresh : CUES, 1)[0]
-    const opener = `Now I'm going to give you a topic, and I'd like you to talk about it for one to two minutes. Here's your topic:\n\n${c.topic}\nYou should say:\n${c.points.map(p => `• ${p}`).join('\n')}\nand explain how you feel about it.`
+    const opener = `Now I'm going to give you a topic, and I'd like you to talk about it for one to two minutes. Here's your topic:\n\n${c.topic}\nYou should say:\n${c.points.map(p => `• ${p}`).join('\n')}\nand explain ${c.explain}.`
     return { ...m, opener, cue: c.topic, brief: `${m.brief} The cue card was: ${c.topic}` }
   }
   return m

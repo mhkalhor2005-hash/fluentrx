@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum } from '../components/ui'
+import { Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
 import { CUES } from '../data/practice'
 import { aiErrorFa, chatReport, hasAi, parseJson } from '../lib/ai'
 import { checkpointRatingMessages } from '../lib/prompts'
@@ -22,7 +22,7 @@ export default function Checkpoint() {
     const pool = fresh.length ? fresh : CUES
     return pool[Math.floor(Math.random() * pool.length)]
   }, [])
-  const cueText = `${cue.topic} You should say: ${cue.points.join(', ')}, and explain how you feel about it.`
+  const cueText = `${cue.topic} You should say: ${cue.points.join(', ')}, and explain ${cue.explain}.`
   const [phase, setPhase] = useState<'intro' | 'prep' | 'speak' | 'scoring' | 'result'>('intro')
   const [prepLeft, setPrepLeft] = useState(60)
   const [res, setRes] = useState<CP | null>(null)
@@ -34,8 +34,10 @@ export default function Checkpoint() {
   }, [phase])
 
   const cap = useCapture(120, async ({ text, seconds }) => {
-    setPhase('scoring')
     const words = countWords(text)
+    // Nothing was heard (mic or transcription failed): a 0-word checkpoint would ruin the progress chart, so do not save it.
+    if (!words) { toast('صدایی تشخیص داده نشد و چیزی ثبت نشد. میکروفون را چک کن و دوباره امتحان کن.'); setPhase('speak'); return }
+    setPhase('scoring')
     const cp: CP = { date: todayKey(), cue: cue.topic, seconds, words, wpm: Math.round((words / seconds) * 60), transcript: text }
     if (hasAi() && words > 5) {
       try {
@@ -68,7 +70,7 @@ export default function Checkpoint() {
               <p className="en mt-2 text-sm text-slate-400">You should say:</p>
               <ul className="en mt-1 list-inside list-disc space-y-1 text-slate-300">
                 {cue.points.map(p => <li key={p}>{p}</li>)}
-                <li>and explain how you feel about it.</li>
+                <li>and explain {cue.explain}.</li>
               </ul>
             </Card>
             <Button className="w-full" onClick={() => setPhase('prep')}>شروع یک دقیقه آماده‌سازی</Button>
