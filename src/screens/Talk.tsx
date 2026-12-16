@@ -4,7 +4,7 @@ import { Button, Card, En, IconBtn, MicOrb, Pill, Ring, SpeakerIcon, faNum, toas
 import { sessionMode, ERROR_CATEGORIES, type Mode } from '../data/tutor'
 import { aiErrorFa, chat, chatReport, chatStream, hasAi, hasStt, parseJson, toPcm16k, transcribe, transcribeSession, type ChatMsg } from '../lib/ai'
 import { reportMessages, sanitizeReport, tutorSystem } from '../lib/prompts'
-import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
+import { apiSttPreferred, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { addCard } from '../lib/srs'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import { weekKey } from '../lib/streak'
@@ -42,7 +42,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
   const rec = useRef<Recording | null>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const apiSttOn = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
+  const apiSttOn = apiSttPreferred
 
   useEffect(() => { scroller.current?.scrollTo({ top: 1e9, behavior: 'smooth' }) }, [turns, partial])
   useEffect(() => {

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getState } from './store'
 import { hasStt, transcribe, aiErrorFa } from './ai'
-import { browserSttSupported, listen, record, micErrorFa, type Listener, type Recording } from './speech'
+import { apiSttPreferred, listen, record, micErrorFa, type Listener, type Recording } from './speech'
 import { toast } from '../components/ui'
 
 export const countWords = (t: string) => t.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).length
@@ -31,7 +30,7 @@ export function useCapture(maxSecs: number, onDone: (r: { text: string; seconds:
     const blob = await rec.stop()
     let text = ''
     if (lisRef.current) { lisRef.current.stop(); try { text = (await lisRef.current.result).text } catch { /* */ } lisRef.current = null }
-    if ((!text || getState().settings.preferAiStt) && hasStt()) {
+    if ((!text || apiSttPreferred()) && hasStt()) {
       try { text = await transcribe(blob) } catch (e) { toast(aiErrorFa(e)) }
     }
     setS('idle')
@@ -55,7 +54,7 @@ export function useCapture(maxSecs: number, onDone: (r: { text: string; seconds:
     try {
       setPartial(''); partialRef.current = ''
       recRef.current = await record()
-      const useBrowser = browserSttSupported() && !(getState().settings.preferAiStt && hasStt())
+      const useBrowser = !apiSttPreferred()
       if (useBrowser) lisRef.current = listen(t => { partialRef.current = t; setPartial(t) })
       t0.current = Date.now()
       setSecs(0)

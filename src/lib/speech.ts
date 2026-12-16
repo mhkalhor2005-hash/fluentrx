@@ -1,5 +1,5 @@
 import { getState } from './store'
-import { aiSpeech } from './ai'
+import { aiSpeech, hasStt } from './ai'
 
 // ---------- Text to speech ----------
 let voicesCache: SpeechSynthesisVoice[] = []
@@ -75,6 +75,15 @@ const SRCtor = (): (new () => SR) | undefined =>
   (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition
 
 export const browserSttSupported = () => !!SRCtor()
+
+export const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+
+/**
+ * Use recording + AI transcription instead of the browser's recognizer.
+ * On Android the browser recognizer and a running recorder fight over the microphone (the recognizer
+ * hears nothing), so there the recording is transcribed whenever an AI speech-to-text route exists.
+ */
+export const apiSttPreferred = () => !browserSttSupported() || (hasStt() && (getState().settings.preferAiStt || isAndroid()))
 
 export interface Listener {
   stop: () => void

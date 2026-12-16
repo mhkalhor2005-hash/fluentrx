@@ -35,6 +35,32 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   const scroller = useRef<HTMLDivElement>(null)
   const turnsRef = useRef(turns)
   useEffect(() => { turnsRef.current = turns }, [turns])
+  // Mic health: is audio arriving from the mic at all, and has the learner's voice ever moved the meter?
+  const lastLoud = useRef(0)
+  const lastChunk = useRef(0)
+  const peakEver = useRef(0)
+  const micSince = useRef(0)
+  const [hearing, setHearing] = useState(false)
+  const [micDead, setMicDead] = useState(false)
+  const onLevel = (v: number) => {
+    setLevel(v)
+    const now = Date.now()
+    lastChunk.current = now
+    peakEver.current = Math.max(peakEver.current, v)
+    if (v > 0.06) lastLoud.current = now
+  }
+  useEffect(() => {
+    const id = setInterval(() => {
+      const now = Date.now()
+      const on = (state === 'listening' || state === 'speaking') && !muted
+      setHearing(on && now - lastLoud.current < 900)
+      // No audio frames for 3 s, or 12 s of a flat-line mic (a real mic always has some noise).
+      const stalled = micSince.current > 0 && now - micSince.current > 3000 && now - lastChunk.current > 3000
+      const flat = micSince.current > 0 && now - micSince.current > 12000 && peakEver.current < 0.003
+      setMicDead(on && (stalled || flat))
+    }, 250)
+    return () => clearInterval(id)
+  }, [state, muted])
 
   useEffect(() => { scroller.current?.scrollTo({ top: 1e9, behavior: 'smooth' }) }, [turns])
 
@@ -46,6 +72,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     })
 
   const start = async () => {
+    micSince.current = Date.now(); lastChunk.current = 0; peakEver.current = 0
     const s = getState().settings
     setNeedTap(false)
     // In Part 2 the cue card was already on screen during the prep minute.
@@ -61,7 +88,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
         onState: st => setLs(st),
         onUserText: (t, final) => { upsert('user', t, final, typing.current); typing.current = false; if (final) bumpDay({ talkTurns: 1 }) },
         onEmmaText: (t, final) => upsert('assistant', t.replace(/\*/g, ''), final),
-        onLevel: setLevel,
+        onLevel,
         onError: msg => { toast(aiErrorFa(new Error(msg))); setLs('closed') },
       },
     )
@@ -95,6 +122,12 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     setMuted(m)
     live.current?.setMuted(m)
   }
+  // The mic is always on in a live call. The big button never mutes by accident: it stops Emma, or turns a muted mic back on.
+  const orbTap = () => {
+    if (state === 'speaking') { live.current?.interrupt(); return }
+    if (muted) { toggleMute(); return }
+    if (state === 'listening') toast('میکروفون روشن است. همین حالا حرف بزن؛ لازم نیست دکمه‌ای بزنی یا نگه داری.')
+  }
 
   const end = async () => {
     const audio = live.current?.learnerAudio() ?? null
@@ -124,7 +157,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
 
   const status = state === 'connecting' ? 'در حال وصل شدن…'
     : state === 'speaking' ? 'Emma صحبت می‌کند · وسط حرفش بپر، اشکال ندارد'
-    : state === 'listening' ? (muted ? 'میکروفون خاموش است' : 'گوش می‌دهم… راحت حرف بزن')
+    : state === 'listening' ? (muted ? 'میکروفون خاموش است' : 'نوبت توست، حرف بزن. وقتی ساکت شوی Emma جواب می‌دهد.')
     : state === 'closed' ? 'اتصال قطع شد' : ''
 
   return (
@@ -163,6 +196,30 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
             </motion.div>
           ))}
         </AnimatePresence>
+        {hearing && !(turns.length && turns[turns.length - 1].role === 'user' && !turns[turns.length - 1].done) && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
+            <div className="flex items-center gap-2 rounded-3xl rounded-bl-md bg-mint/15 px-4 py-3 text-sm text-mint">
+              <span>🎙️ صدایت را می‌شنوم</span>
+              <span className="flex items-end gap-0.5">
+                {[0.5, 1, 0.7].map((k, i) => <span key={i} className="w-1 rounded-full bg-mint" style={{ height: 4 + Math.min(1, level * 4) * 14 * k }} />)}
+              </span>
+            </div>
+          </motion.div>
+        )}
+        {micDead && (
+          <Card className="space-y-2 border-amber/30">
+            <p className="font-bold text-amber">صدایی از میکروفون به اپ نمی‌رسد</p>
+            <ul className="list-inside list-disc text-sm leading-7 text-slate-300">
+              <li>اجازه میکروفون: روی قفل کنار آدرس سایت بزن ← Permissions ← Microphone ← Allow.</li>
+              <li>اگر برنامه دیگری (تماس، ضبط صدا، اینستاگرام) میکروفون را گرفته، ببندش.</li>
+              <li>هدفون بلوتوثی وصل است؟ یک بار قطعش کن و دوباره امتحان کن.</li>
+            </ul>
+            <div className="flex gap-2">
+              <Button variant="soft" onClick={() => { live.current?.close(); live.current = null; setMicDead(false); void start() }}>وصل شدن دوباره</Button>
+              <Button variant="soft" onClick={() => { live.current?.close(); setClassic(true) }}>حالت معمولی</Button>
+            </div>
+          </Card>
+        )}
         {state === 'connecting' && !turns.length && <div className="flex justify-end"><div className="rounded-3xl bg-white/7 px-4"><TypingDots /></div></div>}
         {(state === 'closed' || needTap) && (
           <Card className="space-y-3 text-center">
@@ -178,16 +235,19 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
       <div className="border-t border-white/5 bg-ink-900/70 px-4 pt-2 backdrop-blur-xl safe-bottom">
         <div className="flex min-h-6 items-center justify-between px-1">
           <p className="text-xs text-slate-400">{status}</p>
-          {state === 'speaking' && <button className="text-xs text-slate-400" onClick={() => live.current?.interrupt()}>قطع صدا</button>}
+          <div className="flex items-center gap-3">
+            {state === 'speaking' && <button className="text-xs text-slate-400" onClick={() => live.current?.interrupt()}>قطع صدا</button>}
+            <button className="text-xs" onClick={toggleMute}><Pill tone={muted ? 'coral' : 'slate'}>{muted ? '🔇 میکروفون خاموش' : '🎙️ میکروفون روشن'}</Pill></button>
+          </div>
         </div>
         <div className="flex items-center justify-center gap-4">
-          <p className="w-24 text-center text-xs leading-5 text-slate-400">{muted ? 'برای روشن کردن میکروفون بزن' : 'برای مکث بزن'}</p>
+          <p className="w-24 text-center text-xs leading-5 text-slate-400">{muted ? 'برای روشن کردن میکروفون بزن' : state === 'speaking' ? 'برای قطع حرف Emma بزن' : 'فقط حرف بزن؛ دکمه لازم نیست'}</p>
           <div className="-my-5">
             <MicOrb size={76}
               active={!muted && (state === 'listening' || state === 'speaking')}
               busy={state === 'connecting'}
               level={level}
-              onClick={toggleMute} />
+              onClick={orbTap} />
           </div>
           <div className="w-24" />
         </div>
