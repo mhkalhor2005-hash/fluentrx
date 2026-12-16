@@ -4,7 +4,7 @@ import { Bar, Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, 
 import { GRAMMAR, LISTENING, SPEAKING_PROMPT, VOCAB, bandFromLevelNum, grammarLevel, listeningLevel, numLevel, vocabLevel } from '../data/placement'
 import { chatReport, hasAi, hasStt, parseJson, transcribe, aiErrorFa } from '../lib/ai'
 import { speakingRatingMessages } from '../lib/prompts'
-import { browserSttSupported, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
+import { apiSttPreferred, listen, micErrorFa, record, speak, stopSpeaking, type Listener, type Recording } from '../lib/speech'
 import { setState, getState } from '../lib/store'
 import type { Level, Placement as P } from '../lib/types'
 import { useNav } from '../nav'
@@ -204,7 +204,7 @@ function Speaking({ onDone }: { onDone: (r: { text: string; seconds: number } | 
   const start = async () => {
     try {
       recRef.current = await record()
-      const useBrowser = browserSttSupported() && !(getState().settings.preferAiStt && hasStt())
+      const useBrowser = !apiSttPreferred()
       if (useBrowser) lisRef.current = listen(setPartial)
       start0.current = Date.now()
       setS('rec')
@@ -216,7 +216,7 @@ function Speaking({ onDone }: { onDone: (r: { text: string; seconds: number } | 
     const blob = await recRef.current?.stop()
     let text = ''
     if (lisRef.current) { lisRef.current.stop(); try { text = (await lisRef.current.result).text } catch { /* */ } }
-    if ((!text || getState().settings.preferAiStt) && blob && hasStt()) {
+    if ((!text || apiSttPreferred()) && blob && hasStt()) {
       try { text = await transcribe(blob) } catch (e) { toast(aiErrorFa(e)) }
     }
     onDone({ text: text || partial, seconds })

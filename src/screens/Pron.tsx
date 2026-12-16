@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, IconBtn, MicIcon, Page, Pill, SpeakerIcon, faNum, toast } from '../components/ui'
 import { CLUSTERS, PAIRS, SHADOW, STRESS, type ShadowLine } from '../data/pron'
 import { bestOf, type WordResult } from '../lib/score'
-import { browserSttSupported, listen, micErrorFa, record, speak, usVoices, type Listener, type Recording } from '../lib/speech'
-import { aiErrorFa, hasAi, hasStt, transcribe } from '../lib/ai'
-import { bumpDay, getState, setState, useApp } from '../lib/store'
+import { apiSttPreferred, listen, micErrorFa, record, speak, usVoices, type Listener, type Recording } from '../lib/speech'
+import { aiErrorFa, hasAi, transcribe } from '../lib/ai'
+import { bumpDay, setState, useApp } from '../lib/store'
 
 type Tab = 'pairs' | 'stress' | 'clusters' | 'shadow'
 const TABS: { id: Tab; fa: string }[] = [
@@ -48,7 +48,7 @@ export function SayCheck({ target, compact = false, onScore }: { target: string;
   const rec = useRef<Recording | null>(null)
   useEffect(() => { setRes(null); setMine(null) }, [target])
   useEffect(() => () => { lis.current?.stop(); rec.current?.cancel() }, [])
-  const apiStt = () => !browserSttSupported() || (getState().settings.preferAiStt && hasStt())
+  const apiStt = apiSttPreferred
 
   const start = async () => {
     try {
