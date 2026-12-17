@@ -5,19 +5,23 @@ import { sessionMode } from '../data/tutor'
 import { hasMemory } from '../lib/memory'
 import { aiErrorFa } from '../lib/ai'
 import { LiveSession, type LiveState } from '../lib/live'
-import { liveTutorSystem } from '../lib/prompts'
-import { micErrorFa } from '../lib/speech'
+import { FEEDBACK_TOOL, feedbackEmpty, liveTutorSystem, sanitizeFeedback } from '../lib/prompts'
+import { micErrorFa, speak } from '../lib/speech'
+import { addCard } from '../lib/srs'
+import { FeedbackCard } from '../components/Feedback'
 import { bumpDay, getState, setState, uid } from '../lib/store'
-import type { SessionReport } from '../lib/types'
+import type { LiveFeedback, SessionReport } from '../lib/types'
 import { useNav } from '../nav'
 import Talk, { Report, TypingDots, makeReport, recentCues, saveSessionReport } from './Talk'
 
-type Turn = { role: 'user' | 'assistant'; content: string; done: boolean; typed?: boolean }
+type Turn = { role: 'user' | 'assistant'; content: string; done: boolean; typed?: boolean; fb?: LiveFeedback }
 
 /** Tutor session over the Gemini Live API: you just talk, Emma answers in a natural voice, and can be interrupted. */
 export default function LiveTalk({ modeId }: { modeId: string }) {
   const nav = useNav()
   const [mode] = useState(() => sessionMode(modeId, recentCues()))
+  // Coach mode: in free talk Emma points out grammar, pronunciation and more natural phrasing as you go.
+  const [coach] = useState(() => mode.id === 'free' && getState().settings.liveCoach !== false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [state, setLs] = useState<LiveState | 'prep' | 'idle' | 'report'>(mode.prepSeconds ? 'prep' : 'idle')
   const [prepLeft, setPrepLeft] = useState(mode.prepSeconds ?? 0)
@@ -67,9 +71,27 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   const upsert = (role: Turn['role'], content: string, final: boolean, typed = false) =>
     setTurns(ts => {
       const last = ts[ts.length - 1]
-      if (last && last.role === role && !last.done) return [...ts.slice(0, -1), { role, content, done: final, typed }]
+      if (last && last.role === role && !last.done) return [...ts.slice(0, -1), { ...last, role, content, done: final, typed }]
       return [...ts, { role, content, done: final, typed }]
     })
+
+  // Feedback belongs to the learner's last turn; several calls for one turn are merged.
+  const addFeedback = (args: Record<string, unknown>) => setTurns(ts => {
+    const i = ts.map(t => t.role).lastIndexOf('user')
+    if (i < 0) return ts
+    const f = sanitizeFeedback(args, !ts[i].typed)
+    if (feedbackEmpty(f)) return ts
+    const old = ts[i].fb
+    const fb = old ? { grammar: [...old.grammar, ...f.grammar], pronunciation: [...old.pronunciation, ...f.pronunciation], natural: [...old.natural, ...f.natural] } : f
+    const c = [...ts]
+    c[i] = { ...ts[i], fb }
+    return c
+  })
+  // Play a model word or phrase; the mic pauses meanwhile so Emma does not hear it as the learner.
+  const sayModel = async (t: string) => {
+    live.current?.setMuted(true)
+    try { await speak(t) } finally { if (!muted) live.current?.setMuted(false) }
+  }
 
   const start = async () => {
     micSince.current = Date.now(); lastChunk.current = 0; peakEver.current = 0
@@ -83,12 +105,16 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
       ? `(Session start. Greet ${name || 'the learner'} warmly in one short sentence, bring up one thing you remember about them or the focus agreed last time, and ask one open question about it. Then wait.)`
       : undefined
     const sess = new LiveSession(
-      { apiKey: s.apiKey, model: s.liveModel, voice: s.geminiVoice || 'Despina', system: liveTutorSystem(getState(), mode), opener, kickoff },
+      { apiKey: s.apiKey, model: s.liveModel, voice: s.geminiVoice || 'Despina', system: liveTutorSystem(getState(), mode, coach), opener, kickoff, tools: coach ? [FEEDBACK_TOOL] : undefined },
       {
         onState: st => setLs(st),
         onUserText: (t, final) => { upsert('user', t, final, typing.current); typing.current = false; if (final) bumpDay({ talkTurns: 1 }) },
         onEmmaText: (t, final) => upsert('assistant', t.replace(/\*/g, ''), final),
         onLevel,
+        onToolCall: (name, args) => {
+          if (name === 'show_feedback') addFeedback(args)
+          return { result: 'shown on screen' }
+        },
         onError: msg => { toast(aiErrorFa(new Error(msg))); setLs('closed') },
       },
     )
@@ -134,6 +160,8 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
     live.current?.close(); live.current = null
     const minutes = (Date.now() - started.current) / 60000
     bumpDay({ minutes })
+    const tips = turnsRef.current.flatMap(t => (t.fb ? [t.fb] : []))
+    saveLiveFeedback(tips, mode.id)
     const all = turnsRef.current.filter(t => t.content.trim())
     const userTurns = all.filter(t => t.role === 'user')
     if (userTurns.length < 2) {
@@ -153,7 +181,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   }
 
   if (classic) return <Talk modeId={modeId} preset={mode} />
-  if (state === 'report') return <Report r={report} busy={reportBusy} stage={stage} onClose={() => nav.close()} />
+  if (state === 'report') return <Report r={report} busy={reportBusy} stage={stage} tips={turns.flatMap(t => (t.fb ? [t.fb] : []))} onClose={() => nav.close()} />
 
   const status = state === 'connecting' ? 'در حال وصل شدن…'
     : state === 'speaking' ? 'Emma صحبت می‌کند · وسط حرفش بپر، اشکال ندارد'
@@ -166,7 +194,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
         <IconBtn label="بستن" onClick={end}><span className="text-lg">✕</span></IconBtn>
         <div className="text-center">
           <p className="font-extrabold">{mode.icon} {mode.titleFa}</p>
-          <p className="text-xs text-slate-400">Emma · <En>Gemini Live</En> · <Pill tone="mint">زنده</Pill></p>
+          <p className="text-xs text-slate-400">Emma · <En>Gemini Live</En> · <Pill tone="mint">زنده</Pill>{coach && <> · <Pill tone="amber">مربی</Pill></>}</p>
         </div>
         <Button variant="soft" className="!px-3.5 !py-2.5 text-sm" onClick={end}>پایان و گزارش</Button>
       </header>
@@ -190,8 +218,11 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
           {turns.map((t, i) => (
             <motion.div key={i} layout initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               className={`flex ${t.role === 'user' ? 'justify-start' : 'justify-end'}`}>
-              <div dir="ltr" className={`en max-w-[85%] whitespace-pre-line rounded-3xl px-4 py-3 text-[16px] leading-7 ${t.role === 'user' ? 'rounded-bl-md bg-gradient-to-br from-mint/25 to-mint/10 text-left' : 'rounded-br-md bg-white/7 text-left'} ${t.done ? '' : 'opacity-80'}`}>
-                {t.content || <TypingDots />}
+              <div className={`flex max-w-[85%] flex-col gap-1.5 ${t.role === 'user' ? 'items-start' : 'items-end'}`}>
+                <div dir="ltr" className={`en whitespace-pre-line rounded-3xl px-4 py-3 text-[16px] leading-7 ${t.role === 'user' ? 'rounded-bl-md bg-gradient-to-br from-mint/25 to-mint/10 text-left' : 'rounded-br-md bg-white/7 text-left'} ${t.done ? '' : 'opacity-80'}`}>
+                  {t.content || <TypingDots />}
+                </div>
+                {t.fb && <FeedbackCard f={t.fb} onSay={sayModel} />}
               </div>
             </motion.div>
           ))}
@@ -259,4 +290,26 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
       </div>
     </div>
   )
+}
+
+/**
+ * In-conversation feedback becomes review cards: corrected sentences, words to pronounce, and natural phrases.
+ * Mispronounced words also count toward the pronunciation error profile, so Emma listens for them next time.
+ * Grammar is not counted here: the session report counts it from the word-for-word transcript.
+ */
+function saveLiveFeedback(tips: LiveFeedback[], source: string) {
+  for (const f of tips) {
+    f.grammar.forEach(g => addCard({ kind: 'error', front: g.correct, back: `${g.whyFa}\n✗ ${g.said}`, source }))
+    f.pronunciation.forEach(p => addCard({ kind: 'pron', front: p.word, back: p.tipFa, source }))
+    f.natural.forEach(n => addCard({ kind: 'phrase', front: n.natural, back: n.noteFa || 'جملهٔ طبیعی‌تر', example: n.said ? `instead of: ${n.said}` : undefined, source }))
+  }
+  const pron = tips.flatMap(f => f.pronunciation)
+  if (!pron.length) return
+  setState(s => {
+    const st = s.errors.pronunciation ?? { category: 'pronunciation', labelFa: 'تلفظ', count: 0, lastSeen: '', examples: [] }
+    st.count += pron.length
+    st.lastSeen = new Date().toISOString()
+    st.examples = [...pron.map(p => ({ wrong: p.soundedLike || p.word, right: p.word })), ...st.examples].slice(0, 5)
+    s.errors.pronunciation = st
+  })
 }

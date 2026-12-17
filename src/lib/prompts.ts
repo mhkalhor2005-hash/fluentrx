@@ -1,4 +1,4 @@
-import type { AppState, SessionReport } from './types'
+import type { AppState, LiveFeedback, SessionReport } from './types'
 import type { Mode } from '../data/tutor'
 import { ERROR_CATEGORIES } from '../data/tutor'
 import type { ChatMsg } from './ai'
@@ -31,19 +31,103 @@ function tutorLines(s: AppState, mode: Mode): string[] {
 }
 
 /** The same tutor, for a real-time voice session: everything Emma writes is spoken, so corrections are spoken recasts. */
-export function liveTutorSystem(s: AppState, mode: Mode): string {
+export function liveTutorSystem(s: AppState, mode: Mode, coach = false): string {
   // Filter whole rules, not lines: the written-correction rule spans several lines, and its "✎" format must never reach a voice session.
   const base = tutorLines(s, mode).filter(l => !l.startsWith('- Corrections:') && !l.startsWith('- No lists'))
   const examiner = mode.group === 'ielts'
   return [
     ...base,
-    examiner ? '' : '- For an error they have been corrected on before (see their recurring errors), prefer a quick prompt that makes them produce the right form themselves; for a new error, a natural recast is fine.',
-    examiner ? '' : '- Corrections (spoken): ignore small slips. When an error blocks meaning or matches their frequent errors, correct at most ONE thing per turn, briefly and kindly, by saying the correct phrase naturally (e.g. "Oh, you went to the pharmacy yesterday? What happened?") or by a quick self-correction prompt ("Yesterday you... go, or went?"). Never lecture.',
+    ...(coach ? COACH_RULES : [
+      examiner ? '' : '- For an error they have been corrected on before (see their recurring errors), prefer a quick prompt that makes them produce the right form themselves; for a new error, a natural recast is fine.',
+      examiner ? '' : '- Corrections (spoken): ignore small slips. When an error blocks meaning or matches their frequent errors, correct at most ONE thing per turn, briefly and kindly, by saying the correct phrase naturally (e.g. "Oh, you went to the pharmacy yesterday? What happened?") or by a quick self-correction prompt ("Yesterday you... go, or went?"). Never lecture.',
+    ]),
     '- This is a live voice call. Speak naturally with a clear General American accent, at a moderate pace a B1-B2 learner can follow. No lists, no markdown, no emojis, no stage directions.',
     '- Keep turns short so the learner can answer. If they are silent or say they did not understand, rephrase more simply.',
     '- If the learner speaks Persian, answer briefly in English with the words they need, then continue in English.',
   ].filter(Boolean).join('\n')
 }
+
+/**
+ * Coach mode for live free talk: the learner asked to have their grammar, pronunciation and phrasing pointed out
+ * during the conversation. Details go on screen through the show_feedback tool; Emma says only the key point aloud.
+ */
+const COACH_RULES = [
+  'COACH MODE: the learner has asked you to point out their mistakes DURING the conversation, not only afterwards: grammar, pronunciation, and ways a native speaker would say it more naturally.',
+  '- After each spoken learner turn, think about what they said and HOW IT SOUNDED in the audio (judge pronunciation from what you hear, never from the transcript). If there is something worth teaching, call show_feedback before you answer. If there is nothing, do not call it.',
+  '- grammar: every clear error in that turn (wrong tense, missing or extra article, he/she mix-up, missing -s, wrong preposition, question word order, wrong word form or wrong word). Quote the learner\'s words in "said" and give a MINIMAL fix in "correct" (change as little as possible).',
+  '- pronunciation: only words you clearly heard mispronounced in a way a listener would notice: a wrong vowel (ship/sheep, cat/cut/bet), v said as w or w as v, th said as t/d/s/z, an extra vowel before s+consonant ("estudent", "eschool"), a dropped final consonant, wrong word stress, a silent letter pronounced. A Persian accent that does not change the word is fine: skip it. If you are not sure what you heard, leave it out. Typed turns have no audio: never give pronunciation feedback on them. In "soundedLike" write roughly how they said it in simple respelling (e.g. "es-TU-dent"); in "tipFa" explain in Persian how to say it right (stress, mouth position, which sound).',
+  '- natural: when a sentence is correct but sounds translated or bookish, give the everyday phrase an American would actually use (e.g. "It was very good for me" → "I really enjoyed it"; "I have a lot of work" → "I\'m really busy these days"). Prefer short, high-frequency conversational chunks the learner can reuse every day (e.g. "I\'m swamped this week", "It depends", "That makes sense", "I\'m into...", "I\'m not a big fan of..."). At most 2 per turn, and not every turn.',
+  '- All "whyFa", "tipFa" and "noteFa" are one short, clear sentence in Persian. Accuracy matters more than quantity: only standard, certain rules; never invent a rule; if a form is acceptable, it is not an error.',
+  '- Then speak: first mention only the ONE or TWO most useful points, briefly and kindly, in under 20 words (e.g. "Quick tip: she is, not she are." / "Small thing: it\'s com-fort-able, stress on COM." / "A more natural way to say that is: I\'m swamped."), then go straight back to the conversation with your reply and a question. The rest is on their screen, so do not list everything aloud and never lecture.',
+  '- When a turn has no errors, do not invent any. Now and then, praise something they said well in a few words, especially if they used a phrase you taught them.',
+]
+
+/** The tool Emma calls in coach mode to put feedback on the learner's screen. */
+export const FEEDBACK_TOOL = {
+  name: 'show_feedback',
+  description: 'Show the learner a feedback card on their screen about their last spoken turn: grammar errors, mispronounced words, and more natural everyday phrasing. Call it only when there is something real to teach.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      grammar: {
+        type: 'ARRAY',
+        description: 'Clear grammar or word errors in the last turn',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            said: { type: 'STRING', description: "The learner's exact wrong words" },
+            correct: { type: 'STRING', description: 'Minimal correction in natural American English' },
+            whyFa: { type: 'STRING', description: 'One short Persian sentence: the rule' },
+          },
+          required: ['said', 'correct', 'whyFa'],
+        },
+      },
+      pronunciation: {
+        type: 'ARRAY',
+        description: 'Words clearly mispronounced in the audio of the last turn',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            word: { type: 'STRING', description: 'The English word they were trying to say' },
+            soundedLike: { type: 'STRING', description: 'Roughly how they said it, in simple respelling' },
+            tipFa: { type: 'STRING', description: 'One short Persian sentence: how to say it right' },
+          },
+          required: ['word', 'tipFa'],
+        },
+      },
+      natural: {
+        type: 'ARRAY',
+        description: 'Correct but unnatural sentences, with the everyday phrase a native speaker would use',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            said: { type: 'STRING', description: 'What the learner said' },
+            natural: { type: 'STRING', description: 'The common, natural American way to say it' },
+            noteFa: { type: 'STRING', description: 'One short Persian sentence: when to use it' },
+          },
+          required: ['said', 'natural'],
+        },
+      },
+    },
+  },
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+const arr = (v: unknown) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') as Record<string, unknown>[] : [])
+
+/** Clean up what Emma sent: drop empty items and "corrections" that change nothing; pronunciation needs a spoken turn. */
+export function sanitizeFeedback(a: Record<string, unknown>, spoken: boolean): LiveFeedback {
+  return {
+    grammar: arr(a.grammar).map(g => ({ said: str(g.said), correct: str(g.correct), whyFa: str(g.whyFa) }))
+      .filter(g => g.said && g.correct && same(g.said) !== same(g.correct)).slice(0, 4),
+    pronunciation: spoken ? arr(a.pronunciation).map(p => ({ word: str(p.word), soundedLike: str(p.soundedLike), tipFa: str(p.tipFa) }))
+      .filter(p => p.word && p.tipFa && p.word.split(/\s+/).length <= 3).slice(0, 3) : [],
+    natural: arr(a.natural).map(n => ({ said: str(n.said), natural: str(n.natural), noteFa: str(n.noteFa) }))
+      .filter(n => n.natural && same(n.said) !== same(n.natural)).slice(0, 2),
+  }
+}
+
+export const feedbackEmpty = (f: LiveFeedback) => !f.grammar.length && !f.pronunciation.length && !f.natural.length
 
 /**
  * The session report. `verbatim` is the learner's whole speech transcribed word for word from their recorded voice;

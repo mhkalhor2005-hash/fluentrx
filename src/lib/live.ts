@@ -16,6 +16,8 @@ export interface LiveOptions {
   opener?: string
   /** Instead of a fixed opener: an instruction for how Emma should open the session */
   kickoff?: string
+  /** Function declarations Emma may call (Gemini Live tool use) */
+  tools?: object[]
 }
 
 export interface LiveEvents {
@@ -23,6 +25,8 @@ export interface LiveEvents {
   onUserText: (t: string, final: boolean) => void
   onEmmaText: (t: string, final: boolean) => void
   onLevel?: (micLevel: number) => void
+  /** Emma called one of the tools; the return value goes back to her as the result */
+  onToolCall?: (name: string, args: Record<string, unknown>) => Record<string, unknown>
   onError: (msg: string) => void
 }
 
@@ -163,6 +167,7 @@ export class LiveSession {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.o.voice } } },
           },
           systemInstruction: { parts: [{ text: this.o.system }] },
+          ...(this.o.tools?.length ? { tools: [{ functionDeclarations: this.o.tools }] } : {}),
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           // Lets a session run past the default context limit, and survive the server's periodic reconnects.
@@ -186,6 +191,17 @@ export class LiveSession {
         }
       }
       if (m.goAway) this.reconnectSoon()
+      if (m.toolCall?.functionCalls?.length) {
+        // A tool call is about the learner's turn that just ended: close it first so the feedback lands under it.
+        this.flushUser()
+        // Live models wait for every result before they go on speaking, so answer at once, even if the handler fails.
+        const functionResponses = (m.toolCall.functionCalls as { id: string; name: string; args?: Record<string, unknown> }[]).map(fc => {
+          let response: Record<string, unknown> = { result: 'ok' }
+          try { response = this.ev.onToolCall?.(fc.name, fc.args ?? {}) ?? response } catch { /* still answer */ }
+          return { id: fc.id, name: fc.name, response }
+        })
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ toolResponse: { functionResponses } }))
+      }
       const sc = m.serverContent
       if (!sc) return
       if (sc.inputTranscription?.text) {
