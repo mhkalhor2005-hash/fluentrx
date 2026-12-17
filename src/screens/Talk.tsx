@@ -9,7 +9,8 @@ import { addCard } from '../lib/srs'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import { weekKey } from '../lib/streak'
 import { mergeFacts, rankedErrors } from '../lib/memory'
-import type { SessionReport } from '../lib/types'
+import type { LiveFeedback, SessionReport } from '../lib/types'
+import { FeedbackCard } from '../components/Feedback'
 import { useNav } from '../nav'
 
 type Turn = { role: 'user' | 'assistant'; content: string; fix?: string; typed?: boolean }
@@ -282,7 +283,7 @@ export const TypingDots = () => (
   </span>
 )
 
-export function Report({ r, busy, stage, onClose }: { r: SessionReport | null; busy: boolean; stage?: string; onClose: () => void }) {
+export function Report({ r, busy, stage, tips = [], onClose }: { r: SessionReport | null; busy: boolean; stage?: string; tips?: LiveFeedback[]; onClose: () => void }) {
   const crit = r ? [
     { k: 'روانی و انسجام', en: 'Fluency & Coherence', v: r.fc },
     { k: 'واژگان', en: 'Lexical Resource', v: r.lr },
@@ -296,6 +297,12 @@ export function Report({ r, busy, stage, onClose }: { r: SessionReport | null; b
         <div className="grid place-items-center py-24">
           <motion.div className="h-14 w-14 rounded-full border-4 border-white/10 border-t-violet" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }} />
           <p className="mt-5 text-slate-400">{busy ? stage || 'Emma در حال بررسی صحبت‌هایت...' : 'گزارش ساخته نشد.'}</p>
+          {!busy && tips.length > 0 && (
+            <Card className="mt-6 w-full">
+              <p className="mb-3 font-extrabold">نکته‌هایی که Emma وسط گفتگو گفت</p>
+              <div className="space-y-3">{tips.map((f, i) => <div key={i} className="rounded-2xl bg-white/5 p-3"><FeedbackCard f={f} onSay={t => speak(t)} compact /></div>)}</div>
+            </Card>
+          )}
           {!busy && <Button className="mt-6" onClick={onClose}>بازگشت</Button>}
         </div>
       ) : (
@@ -349,6 +356,14 @@ export function Report({ r, busy, stage, onClose }: { r: SessionReport | null; b
                     <p dir="ltr" className="en mt-1 text-left text-sm italic text-slate-300">{p.example}</p>
                   </div>
                 ))}
+              </div>
+            </Card>
+          )}
+          {tips.length > 0 && (
+            <Card>
+              <p className="mb-3 font-extrabold">نکته‌هایی که Emma وسط گفتگو گفت <span className="text-xs font-normal text-slate-400">(به کارت‌های مرور اضافه شد)</span></p>
+              <div className="space-y-3">
+                {tips.map((f, i) => <div key={i} className="rounded-2xl bg-white/5 p-3"><FeedbackCard f={f} onSay={t => speak(t)} compact /></div>)}
               </div>
             </Card>
           )}

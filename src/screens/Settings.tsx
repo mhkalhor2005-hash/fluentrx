@@ -104,6 +104,8 @@ export default function Settings() {
             <Toggle on={f.liveVoice} onChange={v => set('liveVoice', v)} label="مکالمه زنده (Gemini Live)" />
             {f.liveVoice && (
               <>
+                <Toggle on={f.liveCoach !== false} onChange={v => set('liveCoach', v)} label="مربی حین گپ آزاد" />
+                <p className="-mt-2 text-xs leading-6 text-slate-400">در گپ آزاد، Emma همان وسط گفتگو اشتباه‌های گرامری، کلمه‌هایی که بد تلفظ کردی و جمله‌های طبیعی‌تر و روزمره را می‌گوید و روی صفحه نشان می‌دهد.</p>
                 <Field label="صدای Emma">
                   <select dir="ltr" className={inputCls} value={f.geminiVoice} onChange={e => set('geminiVoice', e.target.value)}>
                     {GEMINI_VOICES.map(v => <option key={v.id} value={v.id}>{v.fa}</option>)}

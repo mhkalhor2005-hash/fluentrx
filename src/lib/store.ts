@@ -24,6 +24,7 @@ const defaultState = (): AppState => {
       liveVoice: true,
       liveModel: GEMINI_LIVE_MODEL,
       geminiVoice: 'Despina',
+      liveCoach: true,
       reportModel: p.reportModel ?? '',
     },
     cards: [],

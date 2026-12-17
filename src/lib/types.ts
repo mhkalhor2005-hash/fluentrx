@@ -41,8 +41,17 @@ export interface Settings {
   liveModel: string
   /** Gemini prebuilt voice name for Emma in live sessions */
   geminiVoice: string
+  /** Free talk over Live: Emma points out grammar, pronunciation and more natural phrasing during the talk */
+  liveCoach: boolean
   /** Stronger model used once per session for the report; falls back to chatModel when its quota is used up */
   reportModel: string
+}
+
+/** Feedback Emma gives during a live free-talk session, shown under the learner's turn. */
+export interface LiveFeedback {
+  grammar: { said: string; correct: string; whyFa: string }[]
+  pronunciation: { word: string; soundedLike: string; tipFa: string }[]
+  natural: { said: string; natural: string; noteFa: string }[]
 }
 
 export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron'
