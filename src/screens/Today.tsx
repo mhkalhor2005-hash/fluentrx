@@ -110,6 +110,16 @@ export default function Today() {
           </motion.button>
         ))}
 
+        <motion.button variants={item} whileTap={{ scale: 0.98 }} onClick={() => nav.open({ kind: 'songs' })}
+          className="glass flex w-full items-center gap-4 rounded-3xl bg-gradient-to-l from-violet/20 to-mint/10 p-4 text-right">
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/8 text-2xl">🎵</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold">یادگیری با آهنگ</span>
+            <span className="mt-0.5 block text-sm leading-6 text-slate-300">آهنگ‌های معروف با متن هم‌زمان و ترجمه خط به خط</span>
+          </span>
+          <span className="text-slate-500">‹</span>
+        </motion.button>
+
         <motion.p variants={item} className="px-1 pt-2 text-sm font-bold text-slate-400">آزمون‌ها و تمرین‌های ویژه</motion.p>
         {[...extras].sort((a, b) => Number(b.hot) - Number(a.hot)).map(t => (
           <motion.button key={t.id} variants={item} whileTap={{ scale: 0.98 }} onClick={t.go}

@@ -45,6 +45,11 @@ body {
 }
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 12px); }
 .safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
+/* Karaoke fill: --p is how much of the word has been sung */
+.sung {
+  background: linear-gradient(90deg, var(--color-mint) var(--p, 0%), #fff var(--p, 0%));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 ::-webkit-scrollbar { width: 0; height: 0; }
 button { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 /* iOS zooms into any field under 16px: never let that happen */
