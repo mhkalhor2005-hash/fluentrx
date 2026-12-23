@@ -1,4 +1,5 @@
 import type { Level } from '../lib/types'
+import type { Scene } from './scenes'
 
 /** A useful expression heard in the song. The example sentence is our own, not a lyric. */
 export interface SongNote { en: string; fa: string; ex: string }
@@ -15,6 +16,8 @@ export interface Song {
   yt: string[]
   notes: SongNote[]
   custom?: boolean
+  /** Set when this is a film scene played in the same player */
+  scene?: Scene
 }
 
 // Only facts about the songs live here. The recording is played by YouTube's own player and the lyrics are
