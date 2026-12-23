@@ -12,6 +12,9 @@ import SongPlayer from './SongPlayer'
 type Filter = 'all' | Level | 'mine'
 const FILTERS: [Filter, string][] = [['all', 'همه'], ['A2', 'ساده'], ['B1', 'متوسط'], ['B2', 'سخت‌تر'], ['mine', 'آهنگ‌های من']]
 
+// Easiest first
+const BY_LEVEL = [...SONGS].sort((a, b) => a.level.localeCompare(b.level))
+
 export default function Songs() {
   const nav = useNav()
   const [mine, setMine] = useState<Song[]>([])
@@ -32,7 +35,7 @@ export default function Songs() {
 
   if (song) return <SongPlayer key={song.id} song={song} onBack={() => history.back()} />
 
-  const list = filter === 'mine' ? mine : [...mine, ...SONGS].filter(s => filter === 'all' || (!s.custom && s.level === filter))
+  const list = filter === 'mine' ? mine : [...mine, ...BY_LEVEL].filter(s => filter === 'all' || (!s.custom && s.level === filter))
   const remove = async (s: Song) => { await deleteCustomSong(s.id); await refresh(); toast('آهنگ حذف شد') }
 
   return (
@@ -56,7 +59,7 @@ export default function Songs() {
                 {!s.custom && (
                   <span className="mt-1.5 flex gap-1.5">
                     <Pill tone={s.level === 'A2' ? 'mint' : s.level === 'B1' ? 'sky' : 'violet'}><En>{s.level}</En></Pill>
-                    <Pill tone="slate">{s.accent === 'us' ? 'خواننده آمریکایی' : 'خواننده بریتانیایی'}</Pill>
+                    <Pill tone="slate">{s.accent === 'us' ? 'تلفظ آمریکایی' : 'خواننده بریتانیایی'}</Pill>
                   </span>
                 )}
               </span>

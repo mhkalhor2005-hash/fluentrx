@@ -1,4 +1,5 @@
 import type { Song } from '../data/songs'
+import type { SongGrammar } from '../data/songGrammar'
 import { AiError, chat, parseJson } from './ai'
 
 export interface LyricLine { t: number; text: string }
@@ -11,6 +12,8 @@ export interface SongData {
   fa: Record<string, string>
   /** Seconds added to the lyric times so they match this recording, per source (video id or 'file') */
   offsets: Record<string, number>
+  /** Grammar points written by the learner's AI, for songs they added themselves */
+  grammar?: SongGrammar[]
 }
 
 // ---------- On-device storage ----------
@@ -88,6 +91,14 @@ export const searchSongs = async (q: string) => {
 
 const norm = (s: string) => s.toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim()
 export const lineKey = norm
+// Lyric files spell the same words differently: "nothin'", "alright", "'til".
+const loose = (s: string) => ` ${norm(s).replace(/'/g, '').replace(/\balright\b/g, 'all right').replace(/ing\b/g, 'in')} `
+/** The first line that contains these words, or the pair of lines they run across; -1 if none. */
+export const findLine = (lines: LyricLine[], said: string) => {
+  const k = loose(said)
+  const i = lines.findIndex(l => loose(l.text).includes(k))
+  return i >= 0 ? i : lines.findIndex((l, n) => !!lines[n + 1] && loose(l.text + ' ' + lines[n + 1].text).includes(k))
+}
 const ALT = /\b(live|remix|karaoke|instrumental|cover|acoustic|sped up|slowed|demo|duet|symphony|8d|nightcore|edit)\b/i
 
 /** One version per recording length, the most common length (the album recording) first. */
@@ -157,6 +168,20 @@ export const explainLine = (song: Song, line: string) =>
     },
     { role: 'user', content: `Song: ${song.title}, by ${song.artist}\nLine: ${line}` },
   ], { temperature: 0.3, maxTokens: 700 })
+
+export async function grammarFor(song: Song, lines: LyricLine[]): Promise<SongGrammar[]> {
+  const text = await chat([
+    {
+      role: 'system',
+      content: 'You are an accurate English grammar teacher for a Persian speaker aiming for IELTS 7. From the song below pick the 3 or 4 most useful grammar points that the singer really uses. For each: "said" = the 2 to 6 consecutive words from one line that show it, copied exactly; "point" = the name of the point, short, in Persian (English terms allowed); "fa" = a correct explanation in simple Persian, at most 2 sentences; "ex" = your own everyday English example, never a lyric; "informal" = true only if the wording would be wrong or too informal in an exam, and then "fa" gives the standard form. Never invent a rule. Reply with JSON only: {"items":[{"said":"","point":"","fa":"","ex":"","informal":false}]}',
+    },
+    { role: 'user', content: `Song: ${song.title}, by ${song.artist}\n\n` + [...new Set(lines.map(l => l.text).filter(Boolean))].join('\n') },
+  ], { json: true, temperature: 0.2, maxTokens: 1500 })
+  const items = (parseJson<{ items?: SongGrammar[] }>(text).items ?? [])
+    .filter(g => [g.said, g.point, g.fa, g.ex].every(x => typeof x === 'string' && x.trim()) && findLine(lines, g.said) >= 0)
+  if (!items.length) throw new AiError('EMPTY')
+  return items
+}
 
 /** Video id from any usual YouTube link, or null. */
 export const youtubeId = (link: string) =>

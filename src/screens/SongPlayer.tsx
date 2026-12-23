@@ -1,15 +1,17 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Button, IconBtn, Sheet, SpeakerIcon, faNum, toast } from '../components/ui'
+import { SONG_GRAMMAR } from '../data/songGrammar'
 import type { Song } from '../data/songs'
 import { aiErrorFa, hasAi } from '../lib/ai'
 import { filePlayer, youtubePlayer, type SongPlayer as Player } from '../lib/player'
-import { deleteAudio, explainLine, fetchVersions, lineKey, loadAudio, loadSongData, lyricsErrorFa, saveAudio, saveSongData, translateLines, versionFor, type LyricLine, type SongData } from '../lib/songs'
+import { deleteAudio, explainLine, fetchVersions, findLine, grammarFor, lineKey, loadAudio, loadSongData, lyricsErrorFa, saveAudio, saveSongData, translateLines, versionFor, type LyricLine, type SongData } from '../lib/songs'
 import { speak, stopSpeaking } from '../lib/speech'
 import { addCard } from '../lib/srs'
 import { bumpDay } from '../lib/store'
 import { useNav } from '../nav'
 import { SayCheck } from './Pron'
+import SongNotes from './SongNotes'
 
 const RATES = [1, 0.75, 0.5]
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -40,7 +42,8 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
   const [showFa, setShowFa] = useState(true)
   const [trBusy, setTrBusy] = useState(false)
   const [trErr, setTrErr] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<'line' | 'notes' | 'sync' | null>(null)
+  const [sheet, setSheet] = useState<'line' | 'sync' | null>(null)
+  const [notes, setNotes] = useState<'open' | 'ended' | null>(null)
 
   const vid = song.yt[ytIdx]
   const source = file ? 'file' : vid ?? 'none'
@@ -53,6 +56,20 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     setData(d)
     void saveSongData(song.id, d)
   }, [song.id])
+
+  // ---------- The notes page, one step deeper in the history so the back button closes it first ----------
+  const grammar = SONG_GRAMMAR[song.id] ?? data?.grammar ?? []
+  const openNotes = useCallback((how: 'open' | 'ended') => {
+    if (!history.state?.notes) history.pushState({ ...history.state, notes: 1 }, '')
+    setSheet(null)
+    setNotes(how)
+  }, [])
+  const closeNotes = () => { if (history.state?.notes) history.back(); else setNotes(null) }
+  useEffect(() => {
+    const onPop = () => { if (!history.state?.notes) setNotes(null) }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   // ---------- Lyrics: from this device, else from LRCLIB ----------
   const loadLyrics = useCallback(async (alive: () => boolean = () => true) => {
@@ -99,7 +116,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     const ev = {
       onReady: () => { setReady(true); setDur(p.duration()) },
       onPlaying: (on: boolean) => { setPlaying(on); if (on) setDur(p.duration()) },
-      onEnd: () => setPlaying(false),
+      onEnd: () => { setPlaying(false); openNotes('ended') },
       onError: (kind: 'network' | 'embed' | 'file') => {
         if (kind === 'embed' && ytIdx < song.yt.length - 1) setYtIdx(ytIdx + 1)
         else setPlayErr(kind)
@@ -108,7 +125,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     const p: Player = file ? filePlayer(file, ev) : youtubePlayer(host.current!, vid, ev)
     player.current = p
     return () => { p.destroy(); player.current = null }
-  }, [file, vid, ytIdx, song.yt.length, retry])
+  }, [file, vid, ytIdx, song.yt.length, retry, openNotes])
   useEffect(() => { player.current?.setRate(rate) }, [rate, ready])
 
   // Listening is practice too: count it in half-minute steps.
@@ -200,7 +217,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           <h1 className="en truncate text-right font-bold">{song.title}</h1>
           <p className="en truncate text-right text-sm text-slate-400">{song.artist}</p>
         </div>
-        {!!song.notes.length && <Button variant="soft" className="shrink-0 !px-3.5 !py-2.5 text-sm" onClick={() => setSheet('notes')}>عبارت‌ها</Button>}
+        <Button variant="soft" className="shrink-0 !px-3.5 !py-2.5 text-sm" onClick={() => { player.current?.pause(); openNotes('open') }}>نکته‌ها</Button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-8 lg:px-4 lg:pb-4">
@@ -231,6 +248,15 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
               {trBusy ? <motion.span animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>دارم خط به خط ترجمه می‌کنم…</motion.span>
                 : !hasAi() ? <><span>برای ترجمه فارسی، کلید رایگان Gemini لازم است.</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</button></>
                 : <><span>{trErr ?? 'ترجمه چند خط نیامد.'}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => translate(lines)}>دوباره</button></>}
+            </div>
+          )}
+          {lines.length > 0 && dur > 0 && data?.offsets[source] === undefined && !data?.versions.some(v => Math.abs(v.dur - dur) <= 2) && (
+            <div className="flex items-center justify-between gap-3 px-4 pt-3 text-sm leading-6 text-slate-300">
+              <span>طول این نسخه با متن یکی نیست. اگر متن جلو یا عقب است، زمانش را تنظیم کن.</span>
+              <span className="flex shrink-0 gap-3 font-bold text-mint">
+                <button className="py-2" onClick={() => setSheet('sync')}>تنظیم</button>
+                <button className="py-2 text-slate-300" onClick={() => setOffset(0)}>خوب است</button>
+              </span>
             </div>
           )}
           <div ref={box} dir="ltr" onWheel={touched} onTouchMove={touched}
@@ -275,22 +301,14 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           onReplay={() => { setSheet(null); setLoop(spoken); seekLine(spoken) }} />}
       </Sheet>
 
-      <Sheet open={sheet === 'notes'} onClose={() => setSheet(null)} title="عبارت‌های مفید این آهنگ">
-        <div className="space-y-3 pb-2">
-          {song.notes.map(n => (
-            <div key={n.en} className="rounded-2xl bg-white/5 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex gap-2">
-                  <IconBtn label={`شنیدن ${n.en}`} onClick={() => { player.current?.pause(); void speak(n.ex) }}><SpeakerIcon className="h-5 w-5" /></IconBtn>
-                  <SaveBtn front={n.en} back={n.fa} example={n.ex} source={song.title} />
-                </div>
-                <div className="min-w-0"><p dir="ltr" className="en text-left text-lg font-bold">{n.en}</p><p className="text-left text-sm text-slate-300">{n.fa}</p></div>
-              </div>
-              <p dir="ltr" className="en mt-3 text-left text-sm text-slate-400">{n.ex}</p>
-            </div>
-          ))}
-        </div>
-      </Sheet>
+      {notes && (
+        <SongNotes song={song} grammar={grammar} ended={notes === 'ended'} canHear={g => findLine(lines, g.said) >= 0}
+          onHear={g => { const i = findLine(lines, g.said); closeNotes(); setLoop(null); seekLine(i) }}
+          onReplay={() => { closeNotes(); setLoop(null); player.current?.seek(0); player.current?.play() }}
+          onClose={closeNotes}
+          onMake={async () => update({ grammar: await grammarFor(song, lines) })}
+          saveBtn={n => <SaveBtn front={n.en} back={n.fa} example={n.ex} source={song.title} />} />
+      )}
 
       <Sheet open={sheet === 'sync'} onClose={() => setSheet(null)} title="هم‌زمان کردن متن با آهنگ">
         <div className="space-y-4 pb-2">
