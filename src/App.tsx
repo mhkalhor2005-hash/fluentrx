@@ -18,6 +18,7 @@ import Settings from './screens/Settings'
 import Quiz from './screens/Quiz'
 import Checkpoint from './screens/Checkpoint'
 import Fluency from './screens/Fluency'
+import Songs from './screens/Songs'
 
 const TABS: { id: Tab; fa: string; icon: (a: boolean) => React.ReactNode }[] = [
   { id: 'today', fa: 'امروز', icon: a => <path d={a ? 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' : 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'} /> },
@@ -37,14 +38,15 @@ export default function App() {
 
   // Android back button / iOS swipe: close the open screen instead of leaving the app.
   useEffect(() => {
-    const onPop = () => setOverlay(null)
+    // The songs section has a second level (a song), so one step back can still be inside it.
+    const onPop = () => setOverlay(history.state?.kind === 'songs' ? { kind: 'songs' } : null)
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   const nav = useMemo(() => ({
     tab,
     setTab,
-    open: (o: Overlay) => { if (o && !history.state?.ov) history.pushState({ ov: 1 }, ''); setOverlay(o) },
+    open: (o: Overlay) => { if (o && !history.state?.ov) history.pushState({ ov: 1, kind: o.kind }, ''); setOverlay(o) },
     close: () => { if (history.state?.ov) history.back(); else setOverlay(null) },
   }), [tab])
 
@@ -63,6 +65,7 @@ export default function App() {
               : overlay?.kind === 'quiz' ? <Quiz key="quiz" />
               : overlay?.kind === 'checkpoint' ? <Checkpoint key="checkpoint" />
               : overlay?.kind === 'fluency' ? <Fluency key="fluency" />
+              : overlay?.kind === 'songs' ? <Songs key="songs" />
               : (
                 <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                   {tab === 'today' && <Today />}
