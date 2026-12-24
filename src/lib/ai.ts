@@ -12,6 +12,13 @@ const cfg = () => {
   return s
 }
 
+/** iPhones keep the home-screen app's storage apart from Safari's, so a key saved in one is missing in the other. */
+export const missingKeyFa = (m: string) => {
+  const nav = navigator as Navigator & { standalone?: boolean }
+  if (nav.standalone === undefined) return m
+  return `${m} ${nav.standalone ? 'اگر آن را در سافاری گذاشته‌ای، در این اپ هم یک بار بگذار؛ آیفون این دو را جدا نگه می‌دارد.' : 'اگر آن را در اپ صفحهٔ اصلی گذاشته‌ای، اینجا در سافاری هم یک بار بگذار؛ آیفون این دو را جدا نگه می‌دارد.'}`
+}
+
 export const hasAi = () => {
   const s = getState().settings
   return !!(s.apiKey && s.baseUrl && s.chatModel)

@@ -13,7 +13,7 @@ export interface PlayerEvents {
   onPlaying: (playing: boolean) => void
   onEnd: () => void
   /** 'network': YouTube could not be reached; 'embed': this video cannot be played here; 'file': unreadable file */
-  onError: (kind: 'network' | 'embed' | 'file') => void
+  onError: (kind: 'network' | 'embed' | 'file', code?: number) => void
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -32,7 +32,7 @@ function youtubeApi(): Promise<any> {
   }))
 }
 
-export function youtubePlayer(host: HTMLElement, videoId: string, ev: PlayerEvents): SongPlayer {
+export function youtubePlayer(host: HTMLElement, videoId: string, ev: PlayerEvents, privacyMode = false): SongPlayer {
   let p: any = null
   let dead = false
   let playing = false
@@ -49,6 +49,7 @@ export function youtubePlayer(host: HTMLElement, videoId: string, ev: PlayerEven
     watchdog = window.setTimeout(() => { if (!dead) ev.onError('network') }, 20000)
     p = new YT.Player(slot, {
       width: '100%', height: '100%', videoId,
+      ...(privacyMode ? { host: 'https://www.youtube-nocookie.com' } : {}),
       playerVars: { playsinline: 1, rel: 0, origin: location.origin },
       events: {
         onReady: () => { clearTimeout(watchdog); if (!dead) ev.onReady() },
@@ -59,7 +60,7 @@ export function youtubePlayer(host: HTMLElement, videoId: string, ev: PlayerEven
           if (e.data === 0) ev.onEnd()
           if (e.data !== 3) ev.onPlaying(playing)
         },
-        onError: () => { clearTimeout(watchdog); if (!dead) ev.onError('embed') },
+        onError: (e: any) => { clearTimeout(watchdog); if (!dead) ev.onError('embed', Number(e.data) || 0) },
       },
     })
   }).catch(() => { if (!dead) ev.onError('network') })

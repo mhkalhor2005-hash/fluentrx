@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { Button, IconBtn, Sheet, SpeakerIcon, faNum, toast } from '../components/ui'
 import { SONG_GRAMMAR } from '../data/songGrammar'
 import type { Song } from '../data/songs'
-import { aiErrorFa, hasAi } from '../lib/ai'
+import { aiErrorFa, hasAi, missingKeyFa } from '../lib/ai'
 import { filePlayer, youtubePlayer, type SongPlayer as Player } from '../lib/player'
 import { deleteAudio, explainLine, fetchVersions, findLine, grammarFor, lineKey, loadAudio, loadSongData, lyricsErrorFa, saveAudio, saveSongData, translateLines, versionFor, type LyricLine, type SongData } from '../lib/songs'
 import { canWatch, fetchScene, markSeen, sceneErrorFa } from '../lib/scenes'
@@ -39,6 +39,9 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [playErr, setPlayErr] = useState<'network' | 'embed' | 'file' | null>(null)
+  /** YouTube's own error number. Its player stays on screen then, because only YouTube says there what is wrong. */
+  const [ytCode, setYtCode] = useState(0)
+  const [privacyMode, setPrivacyMode] = useState(false)
   const [retry, setRetry] = useState(0)
   const [dur, setDur] = useState(0)
   const [cur, setCur] = useState(-1)
@@ -130,15 +133,16 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
       onReady: () => { setReady(true); setDur(p.duration()) },
       onPlaying: (on: boolean) => { setPlaying(on); if (on) setDur(p.duration()) },
       onEnd: () => { setPlaying(false); if (scene) setSheet('notes'); else openNotes('ended') },
-      onError: (kind: 'network' | 'embed' | 'file') => {
+      onError: (kind: 'network' | 'embed' | 'file', code = 0) => {
         if (kind === 'embed' && ytIdx < song.yt.length - 1) setYtIdx(ytIdx + 1)
-        else setPlayErr(kind)
+        else if (kind === 'embed' && !privacyMode && code !== 100) setPrivacyMode(true) // one more try through YouTube's other embed address
+        else { setYtCode(code); setPlayErr(kind) }
       },
     }
-    const p: Player = file ? filePlayer(file, ev) : youtubePlayer(host.current!, vid, ev)
+    const p: Player = file ? filePlayer(file, ev) : youtubePlayer(host.current!, vid, ev, privacyMode)
     player.current = p
     return () => { p.destroy(); player.current = null }
-  }, [file, vid, ytIdx, song.yt.length, retry, openNotes, scene])
+  }, [file, vid, ytIdx, song.yt.length, retry, openNotes, scene, privacyMode])
   useEffect(() => { player.current?.setRate(rate) }, [rate, ready])
   useEffect(() => { if (scene && playing) markSeen(song.id) }, [scene, playing, song.id])
 
@@ -238,11 +242,12 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
         <div className="shrink-0 lg:w-[54%] lg:self-center">
           {playErr ? (
             <div className="mx-4 rounded-3xl border border-amber/30 bg-amber/10 p-4 text-sm leading-7">
-              <p>{playErr === 'network' ? 'یوتیوب باز نشد. VPN را روشن کن و دوباره بزن.' : playErr === 'file' ? 'این فایل پخش نشد. یک فایل mp3 یا m4a انتخاب کن.' : scene ? 'یوتیوب این صحنه را اینجا پخش نکرد. شاید در کشور VPN تو بسته است؛ کشور دیگری را امتحان کن یا در خود یوتیوب ببینش.' : 'صاحب این ویدیو پخش آن را در اپ‌های دیگر بسته است. فایل آهنگ را از دستگاهت بگذار.'}</p>
+              <p>{playErr === 'network' ? 'یوتیوب باز نشد. VPN را روشن کن و دوباره بزن.' : playErr === 'file' ? 'این فایل پخش نشد. یک فایل mp3 یا m4a انتخاب کن.' : ytCode === 100 ? 'این ویدیو دیگر در یوتیوب نیست.' : `یوتیوب این ${scene ? 'صحنه' : 'آهنگ'} را اینجا پخش نکرد؛ دلیلش را در کادر ویدیو می‌نویسد. کشور دیگری را در VPN امتحان کن.`}{playErr === 'embed' && <span className="text-slate-400"> (کد {faNum(ytCode)})</span>}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {(playErr === 'network' || scene) && <Button className="!py-2.5 text-sm" onClick={() => setRetry(r => r + 1)}>دوباره</Button>}
+                {playErr !== 'file' && ytCode !== 100 && <Button className="!py-2.5 text-sm" onClick={() => { setPrivacyMode(false); setRetry(r => r + 1) }}>دوباره</Button>}
                 {playErr === 'file' && !!song.yt.length && <Button className="!py-2.5 text-sm" onClick={detach}>پخش از یوتیوب</Button>}
-                {scene ? <a className="inline-flex items-center rounded-2xl border border-white/10 bg-white/8 px-4 py-2.5 text-sm font-bold" target="_blank" rel="noopener" href={'https://www.youtube.com/watch?v=' + scene.yt}>باز کردن در یوتیوب ↗</a> : <FileBtn onPick={attach} />}
+                {playErr === 'embed' && <a className="inline-flex items-center rounded-2xl border border-white/10 bg-white/8 px-4 py-2.5 text-sm font-bold" target="_blank" rel="noopener" href={'https://www.youtube.com/watch?v=' + vid}>باز کردن در یوتیوب ↗</a>}
+                {!scene && <FileBtn onPick={attach} />}
               </div>
             </div>
           ) : file ? (
@@ -252,7 +257,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
             </div>
           ) : null}
           {/* YouTube's rules: the player stays visible, at least 200px, with nothing drawn over it. */}
-          <div ref={host} className={`aspect-video min-h-[200px] w-full overflow-hidden bg-black lg:rounded-3xl [&_iframe]:h-full [&_iframe]:w-full ${file || playErr ? 'hidden' : ''}`} />
+          <div ref={host} className={`aspect-video min-h-[200px] w-full overflow-hidden bg-black lg:rounded-3xl [&_iframe]:h-full [&_iframe]:w-full ${file || (playErr && playErr !== 'embed') ? 'hidden' : ''}`} />
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -260,7 +265,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           {lines.length > 0 && showFa && missing && (
             <div className="flex items-center justify-between gap-3 px-4 pt-3 text-sm leading-6 text-slate-300">
               {trBusy ? <motion.span animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>دارم خط به خط ترجمه می‌کنم…</motion.span>
-                : !hasAi() ? <><span>برای ترجمه فارسی، کلید رایگان Gemini لازم است.</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</button></>
+                : !hasAi() ? <><span>{missingKeyFa('برای ترجمه فارسی، کلید رایگان Gemini لازم است.')}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</button></>
                 : <><span>{trErr ?? 'ترجمه چند خط نیامد.'}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => translate(lines)}>دوباره</button></>}
             </div>
           )}
@@ -280,9 +285,9 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
             <div className="h-[40vh]" />
           </div>
           {!lines.length && (
-            <div className="absolute inset-x-0 top-1/4 px-6 text-center">
-              {lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p>{scene && !canWatch() ? <Button variant="soft" className="mt-3" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button> : <Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button>}</>
-                : <motion.p className="text-slate-400" animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>{scene ? 'هوش مصنوعی دارد به صحنه گوش می‌دهد و متن و ترجمه را می‌نویسد. بار اول کمی طول می‌کشد؛ تا آن موقع صحنه را ببین.' : 'دارم متن آهنگ را می‌آورم…'}</motion.p>}
+            <div className="absolute inset-x-0 top-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] flex overflow-y-auto px-6 py-3 text-center">
+              <div className="m-auto">{lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p>{scene && !canWatch() ? <Button variant="soft" className="mt-3" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button> : <Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button>}</>
+                : <motion.p className="text-slate-400" animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>{scene ? 'هوش مصنوعی دارد به صحنه گوش می‌دهد و متن و ترجمه را می‌نویسد. بار اول کمی طول می‌کشد؛ تا آن موقع صحنه را ببین.' : 'دارم متن آهنگ را می‌آورم…'}</motion.p>}</div>
             </div>
           )}
 
