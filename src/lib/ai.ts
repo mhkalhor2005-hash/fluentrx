@@ -1,6 +1,8 @@
 import { getState } from './store'
 
 export type ChatMsg = { role: 'system' | 'user' | 'assistant'; content: string }
+/** A user message with a picture (data: URL), for models that can see. */
+export type VisionMsg = { role: 'user'; content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] }
 
 export class AiError extends Error {}
 
@@ -52,7 +54,7 @@ async function fail(r: Response): Promise<never> {
   throw new AiError(msg)
 }
 
-export async function chat(messages: ChatMsg[], opts: { json?: boolean; temperature?: number; maxTokens?: number; signal?: AbortSignal; model?: string } = {}) {
+export async function chat(messages: (ChatMsg | VisionMsg)[], opts: { json?: boolean; temperature?: number; maxTokens?: number; signal?: AbortSignal; model?: string } = {}) {
   const s = cfg()
   const r = await fetch(url(s.baseUrl, '/chat/completions'), {
     method: 'POST',

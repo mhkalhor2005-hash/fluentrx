@@ -135,6 +135,9 @@ export interface FluencyLog {
   rounds: { seconds: number; words: number; wpm: number }[]
 }
 
+/** One grammar rule in the betting drill: when it comes back, which of its two sentences was shown, and whether it was missed. */
+export interface BetItem { due: string; pair: 0 | 1; missed: boolean }
+
 export interface AppState {
   version: 1
   profile?: Profile
@@ -151,4 +154,8 @@ export interface AppState {
   fluency: FluencyLog[]
   /** Emma's long-term memory of the learner; the learner can see and delete it in Me */
   memory?: { facts: string[] }
+  /** Betting drill; hits[stake] = [right, total], so the learner sees how reliable each level of certainty is */
+  bets?: { coins: number; items: Record<string, BetItem>; hits: [number, number][] }
+  /** Lessons given to Leo */
+  leo?: { date: string; points: number; max: number }[]
 }

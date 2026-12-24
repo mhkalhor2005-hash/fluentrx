@@ -20,6 +20,9 @@ import Checkpoint from './screens/Checkpoint'
 import Fluency from './screens/Fluency'
 import Songs from './screens/Songs'
 import Scenes from './screens/Scenes'
+import Leo from './screens/Leo'
+import Bet from './screens/Bet'
+import WordCam from './screens/WordCam'
 
 const TABS: { id: Tab; fa: string; icon: (a: boolean) => React.ReactNode }[] = [
   { id: 'today', fa: 'امروز', icon: a => <path d={a ? 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' : 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'} /> },
@@ -68,6 +71,9 @@ export default function App() {
               : overlay?.kind === 'fluency' ? <Fluency key="fluency" />
               : overlay?.kind === 'songs' ? <Songs key="songs" />
               : overlay?.kind === 'scenes' ? <Scenes key="scenes" />
+              : overlay?.kind === 'leo' ? <Leo key="leo" />
+              : overlay?.kind === 'bet' ? <Bet key="bet" />
+              : overlay?.kind === 'wordcam' ? <WordCam key="wordcam" />
               : (
                 <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                   {tab === 'today' && <Today />}
