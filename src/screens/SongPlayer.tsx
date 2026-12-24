@@ -10,8 +10,8 @@ import { canWatch, fetchScene, markSeen, sceneErrorFa } from '../lib/scenes'
 import { speak, stopSpeaking } from '../lib/speech'
 import { addCard } from '../lib/srs'
 import { bumpDay } from '../lib/store'
-import { useNav } from '../nav'
 import { SayCheck } from './Pron'
+import GeminiKey from './GeminiKey'
 import SongNotes from './SongNotes'
 import SceneNotes from './SceneNotes'
 
@@ -27,7 +27,6 @@ const lineEnd = (lines: LyricLine[], i: number) => {
 }
 
 export default function SongPlayer({ song, onBack }: { song: Song; onBack: () => void }) {
-  const nav = useNav()
   const scene = song.scene
   const host = useRef<HTMLDivElement>(null)
   const player = useRef<Player | null>(null)
@@ -50,7 +49,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
   const [showFa, setShowFa] = useState(true)
   const [trBusy, setTrBusy] = useState(false)
   const [trErr, setTrErr] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<'line' | 'sync' | 'notes' | null>(null)
+  const [sheet, setSheet] = useState<'line' | 'sync' | 'notes' | 'key' | null>(null)
   const [notes, setNotes] = useState<'open' | 'ended' | null>(null)
 
   const vid = song.yt[ytIdx]
@@ -265,7 +264,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           {lines.length > 0 && showFa && missing && (
             <div className="flex items-center justify-between gap-3 px-4 pt-3 text-sm leading-6 text-slate-300">
               {trBusy ? <motion.span animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>دارم خط به خط ترجمه می‌کنم…</motion.span>
-                : !hasAi() ? <><span>{missingKeyFa('برای ترجمه فارسی، کلید رایگان Gemini لازم است.')}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</button></>
+                : !hasAi() ? <><span>{missingKeyFa('برای ترجمه فارسی، کلید رایگان Gemini لازم است.')}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => setSheet('key')}>گذاشتن کلید</button></>
                 : <><span>{trErr ?? 'ترجمه چند خط نیامد.'}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => translate(lines)}>دوباره</button></>}
             </div>
           )}
@@ -286,7 +285,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           </div>
           {!lines.length && (
             <div className="absolute inset-x-0 top-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] flex overflow-y-auto px-6 py-3 text-center">
-              <div className="m-auto">{lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p>{scene && !canWatch() ? <Button variant="soft" className="mt-3" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button> : <Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button>}</>
+              <div className="m-auto">{lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p>{scene && !canWatch() ? <Button variant="soft" className="mt-3" onClick={() => setSheet('key')}>گذاشتن کلید</Button> : <Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button>}</>
                 : <motion.p className="text-slate-400" animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>{scene ? 'هوش مصنوعی دارد به صحنه گوش می‌دهد و متن و ترجمه را می‌نویسد. بار اول کمی طول می‌کشد؛ تا آن موقع صحنه را ببین.' : 'دارم متن آهنگ را می‌آورم…'}</motion.p>}</div>
             </div>
           )}
@@ -328,6 +327,9 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           onMake={async () => update({ grammar: await grammarFor(song, lines) })}
           saveBtn={n => <SaveBtn front={n.en} back={n.fa} example={n.ex} source={song.title} />} />
       )}
+      <Sheet open={sheet === 'key'} onClose={() => setSheet(null)} title="کلید رایگان Gemini">
+        <GeminiKey onSaved={() => { setSheet(null); if (lines.length) void translate(lines); else void loadLyrics() }} />
+      </Sheet>
       {scene && (
         <Sheet open={sheet === 'notes'} onClose={() => { stopSpeaking(); setSheet(null) }} title="نکته‌های این صحنه">
           <SceneNotes scene={scene} tips={data?.tips} />

@@ -1,5 +1,5 @@
 import type { Scene } from '../data/scenes'
-import { missingKeyFa, AiError, aiErrorFa } from './ai'
+import { AiError, aiErrorFa, missingKeyFa } from './ai'
 import { lineKey, type LyricLine, type SongData } from './songs'
 import { getState } from './store'
 
@@ -86,7 +86,7 @@ export async function fetchScene(scene: Scene, strong = false): Promise<SceneTex
 export const sceneErrorFa = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e)
   const cc = ' فعلاً صحنه را پخش کن و زیرنویس خود یوتیوب را با دکمهٔ CC روشن کن.'
-  if (m === 'NO_GEMINI') return missingKeyFa('متن و ترجمهٔ صحنه را Gemini می‌سازد. در تنظیمات، سرویس «Gemini گوگل» و کلید رایگانش را بگذار.') + cc
+  if (m === 'NO_GEMINI') return missingKeyFa('متن و ترجمهٔ صحنه را Gemini می‌سازد. کلید رایگانش را یک بار بگذار.') + cc
   if (m === 'BLOCKED') return 'گوگل متن این صحنه را نداد.' + cc
   if (m === 'BAD_SCENE') return 'متن این صحنه کامل درنیامد. یک بار دیگر بزن.'
   if (m === 'SLOW') return 'ساختن متن بیش از حد طول کشید. اینترنت و VPN را چک کن و دوباره بزن.'
