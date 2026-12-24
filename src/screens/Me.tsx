@@ -1,9 +1,10 @@
 import { motion } from 'motion/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Card, En, Page, Pill, Stagger, faNum, item, toast } from '../components/ui'
 import { exportData, importData, resetAll, setState, todayKey, useApp } from '../lib/store'
 import { rankedErrors } from '../lib/memory'
 import { streakInfo } from '../lib/streak'
+import { buildDate, updateNow } from '../lib/update'
 import { useNav } from '../nav'
 
 export default function Me() {
@@ -155,8 +156,29 @@ export default function Me() {
             <Button variant="danger" className="w-full" onClick={() => { if (confirm('همه داده‌ها پاک شود؟')) resetAll() }}>پاک کردن همه داده‌ها</Button>
           </Card>
         </motion.div>
+
+        <motion.div variants={item}><Version /></motion.div>
       </Stagger>
     </Page>
+  )
+}
+
+function Version() {
+  const [busy, setBusy] = useState(false)
+  const check = async () => {
+    setBusy(true)
+    const r = await updateNow()
+    setBusy(false)
+    toast(r === 'latest' ? 'آخرین نسخه را داری' : 'نشد. اینترنت و VPN را چک کن و دوباره بزن.')
+  }
+  return (
+    <Card className="flex items-center justify-between gap-3">
+      <div>
+        <p className="font-extrabold">نسخهٔ اپ</p>
+        <p className="mt-1 text-xs text-slate-400">{buildDate()}</p>
+      </div>
+      <Button variant="soft" className="shrink-0 !px-4 !py-2.5 text-sm" disabled={busy} onClick={check}>{busy ? 'در حال گرفتن…' : 'به‌روزرسانی'}</Button>
+    </Card>
   )
 }
 
