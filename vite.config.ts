@@ -6,11 +6,13 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Relative base: the same build runs on GitHub Pages, Vercel or any static host.
 export default defineConfig({
   base: './',
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // src/lib/update.ts registers it and reloads at a safe moment
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'FluentRx — معلم انگلیسی شخصی',
@@ -33,6 +35,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
+        skipWaiting: true,
+        clientsClaim: true,
+        importScripts: ['sw-update.js'],
+        globIgnores: ['sw-update.js'],
       },
     }),
   ],
