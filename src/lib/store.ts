@@ -63,6 +63,12 @@ const load = (): AppState => {
   }
 }
 
+const applyGeminiKey = (s: AppState, key: string) => {
+  const p = presetOf('gemini')
+  s.settings = { ...s.settings, provider: 'gemini', baseUrl: p.baseUrl, apiKey: key, chatModel: p.chatModel, sttModel: p.sttModel, reportModel: p.reportModel ?? '', liveVoice: true }
+}
+export const saveGeminiKey = (key: string) => setState(s => { applyGeminiKey(s, key) })
+
 /**
  * One-tap setup: a link ending in #gemini=KEY stores the key on this device and is then removed from the address bar.
  * The part after # never reaches any server.
@@ -71,8 +77,7 @@ const importKeyFromHash = (s: AppState): AppState => {
   if (typeof location === 'undefined') return s
   const m = /[#&]gemini=([A-Za-z0-9._-]{20,})/.exec(location.hash)
   if (!m) return s
-  const p = presetOf('gemini')
-  s.settings = { ...s.settings, provider: 'gemini', baseUrl: p.baseUrl, apiKey: m[1], chatModel: p.chatModel, sttModel: p.sttModel, reportModel: p.reportModel ?? '', liveVoice: true }
+  applyGeminiKey(s, m[1])
   history.replaceState(null, '', location.pathname + location.search)
   try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ }
   return s

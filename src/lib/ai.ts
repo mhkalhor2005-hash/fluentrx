@@ -266,11 +266,11 @@ export const aiErrorFa = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e)
   if (m === 'NO_KEY') return 'برای این بخش اول کلید API را در «من ← تنظیمات هوش مصنوعی» وارد کن.'
   if (m === 'NO_STT') return 'سرویس انتخابی مدل تبدیل گفتار به متن ندارد.'
-  if (m.startsWith('401') || m.startsWith('403')) return 'کلید API قبول نشد. کلید و آدرس سرویس را چک کن.'
+  if (m.includes('API key not valid') || m.startsWith('401') || m.startsWith('403')) return 'کلید API قبول نشد. کلید و آدرس سرویس را چک کن.'
   if (m.includes('location is not supported') || m.includes('not available in your country')) return 'گوگل این منطقه را قبول نکرد. VPN را روی کشوری مثل آمریکا یا آلمان بگذار و دوباره امتحان کن.'
   if (m.startsWith('402')) return 'اعتبار حساب سرویس هوش مصنوعی تمام شده.'
   if (m.startsWith('404')) return 'مدل یا آدرس پیدا نشد. در تنظیمات «دریافت مدل‌ها» را بزن و یکی را انتخاب کن.'
   if (m.startsWith('429')) return 'سقف رایگان دقیقه‌ای پر شد. نیم دقیقه صبر کن و دوباره بزن.'
-  if (m.includes('Failed to fetch') || m.includes('NetworkError')) return 'اتصال به سرویس برقرار نشد. اینترنت یا آدرس سرویس را چک کن.'
+  if (m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('Load failed')) return 'اتصال به سرویس برقرار نشد. اینترنت یا آدرس سرویس را چک کن.'
   return 'خطای سرویس هوش مصنوعی: ' + m.slice(0, 160)
 }
