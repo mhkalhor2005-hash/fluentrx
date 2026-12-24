@@ -6,12 +6,14 @@ import type { Song } from '../data/songs'
 import { aiErrorFa, hasAi } from '../lib/ai'
 import { filePlayer, youtubePlayer, type SongPlayer as Player } from '../lib/player'
 import { deleteAudio, explainLine, fetchVersions, findLine, grammarFor, lineKey, loadAudio, loadSongData, lyricsErrorFa, saveAudio, saveSongData, translateLines, versionFor, type LyricLine, type SongData } from '../lib/songs'
+import { canWatch, fetchScene, markSeen, sceneErrorFa } from '../lib/scenes'
 import { speak, stopSpeaking } from '../lib/speech'
 import { addCard } from '../lib/srs'
 import { bumpDay } from '../lib/store'
 import { useNav } from '../nav'
 import { SayCheck } from './Pron'
 import SongNotes from './SongNotes'
+import SceneNotes from './SceneNotes'
 
 const RATES = [1, 0.75, 0.5]
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -19,11 +21,14 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** When singing of line i stops: lyric files only say when a line starts, so guess from its length before a long pause. */
 const lineEnd = (lines: LyricLine[], i: number) => {
   const next = lines[i + 1]?.t ?? lines[i].t + 6
+  // Film scenes say when the line stops. Speakers can overlap, so never run past the next line.
+  if (lines[i].end) return Math.max(lines[i].t + 0.4, Math.min(next, lines[i].end!))
   return Math.min(next, lines[i].t + Math.max(2.5, lines[i].text.length * 0.17))
 }
 
 export default function SongPlayer({ song, onBack }: { song: Song; onBack: () => void }) {
   const nav = useNav()
+  const scene = song.scene
   const host = useRef<HTMLDivElement>(null)
   const player = useRef<Player | null>(null)
   const [data, setData] = useState<SongData | null>(null)
@@ -42,7 +47,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
   const [showFa, setShowFa] = useState(true)
   const [trBusy, setTrBusy] = useState(false)
   const [trErr, setTrErr] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<'line' | 'sync' | null>(null)
+  const [sheet, setSheet] = useState<'line' | 'sync' | 'notes' | null>(null)
   const [notes, setNotes] = useState<'open' | 'ended' | null>(null)
 
   const vid = song.yt[ytIdx]
@@ -78,10 +83,18 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     if (!alive()) return
     if (saved?.versions.length) { dataRef.current = saved; setData(saved); return }
     try {
-      const versions = await fetchVersions(song)
-      if (alive()) update({ versions })
-    } catch (e) { if (alive()) setLyricsErr(lyricsErrorFa(e)) }
-  }, [song, update])
+      const got = scene ? await fetchScene(scene) : { versions: await fetchVersions(song) }
+      if (alive()) update(got)
+      else if (scene) void saveSongData(song.id, { offsets: {}, ...got } as SongData) // it cost an AI request: keep it for next time
+    } catch (e) { if (alive()) setLyricsErr(scene ? sceneErrorFa(e) : lyricsErrorFa(e)) }
+  }, [song, scene, update])
+  const [redo, setRedo] = useState(false)
+  const rebuild = async () => {
+    if (!scene) return
+    setRedo(true)
+    try { update({ ...(await fetchScene(scene, true)), offsets: {} }); setSheet(null); toast('متن تازه آماده شد') } catch (e) { toast(sceneErrorFa(e)) }
+    setRedo(false)
+  }
   useEffect(() => {
     let on = true
     void loadLyrics(() => on)
@@ -116,7 +129,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     const ev = {
       onReady: () => { setReady(true); setDur(p.duration()) },
       onPlaying: (on: boolean) => { setPlaying(on); if (on) setDur(p.duration()) },
-      onEnd: () => { setPlaying(false); openNotes('ended') },
+      onEnd: () => { setPlaying(false); if (scene) setSheet('notes'); else openNotes('ended') },
       onError: (kind: 'network' | 'embed' | 'file') => {
         if (kind === 'embed' && ytIdx < song.yt.length - 1) setYtIdx(ytIdx + 1)
         else setPlayErr(kind)
@@ -125,8 +138,9 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     const p: Player = file ? filePlayer(file, ev) : youtubePlayer(host.current!, vid, ev)
     player.current = p
     return () => { p.destroy(); player.current = null }
-  }, [file, vid, ytIdx, song.yt.length, retry, openNotes])
+  }, [file, vid, ytIdx, song.yt.length, retry, openNotes, scene])
   useEffect(() => { player.current?.setRate(rate) }, [rate, ready])
+  useEffect(() => { if (scene && playing) markSeen(song.id) }, [scene, playing, song.id])
 
   // Listening is practice too: count it in half-minute steps.
   useEffect(() => {
@@ -212,23 +226,23 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
     <motion.main initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
       className="mx-auto flex h-dvh w-full max-w-xl flex-col safe-top lg:max-w-6xl">
       <header className="flex items-center gap-3 px-4 pb-3">
-        <IconBtn label="برگشت به فهرست آهنگ‌ها" onClick={onBack}><Icon d="m9 5 7 7-7 7" /></IconBtn>
+        <IconBtn label={scene ? 'برگشت به فهرست صحنه‌ها' : 'برگشت به فهرست آهنگ‌ها'} onClick={onBack}><Icon d="m9 5 7 7-7 7" /></IconBtn>
         <div className="min-w-0 flex-1" dir="ltr">
           <h1 className="en truncate text-right font-bold">{song.title}</h1>
           <p className="en truncate text-right text-sm text-slate-400">{song.artist}</p>
         </div>
-        <Button variant="soft" className="shrink-0 !px-3.5 !py-2.5 text-sm" onClick={() => { player.current?.pause(); openNotes('open') }}>نکته‌ها</Button>
+        <Button variant="soft" className="shrink-0 !px-3.5 !py-2.5 text-sm" onClick={() => { player.current?.pause(); if (scene) setSheet('notes'); else openNotes('open') }}>نکته‌ها</Button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-8 lg:px-4 lg:pb-4">
         <div className="shrink-0 lg:w-[54%] lg:self-center">
           {playErr ? (
             <div className="mx-4 rounded-3xl border border-amber/30 bg-amber/10 p-4 text-sm leading-7">
-              <p>{playErr === 'network' ? 'یوتیوب باز نشد. VPN را روشن کن و دوباره بزن.' : playErr === 'file' ? 'این فایل پخش نشد. یک فایل mp3 یا m4a انتخاب کن.' : 'صاحب این ویدیو پخش آن را در اپ‌های دیگر بسته است. فایل آهنگ را از دستگاهت بگذار.'}</p>
+              <p>{playErr === 'network' ? 'یوتیوب باز نشد. VPN را روشن کن و دوباره بزن.' : playErr === 'file' ? 'این فایل پخش نشد. یک فایل mp3 یا m4a انتخاب کن.' : scene ? 'یوتیوب این صحنه را اینجا پخش نکرد. شاید در کشور VPN تو بسته است؛ کشور دیگری را امتحان کن یا در خود یوتیوب ببینش.' : 'صاحب این ویدیو پخش آن را در اپ‌های دیگر بسته است. فایل آهنگ را از دستگاهت بگذار.'}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {playErr === 'network' && <Button className="!py-2.5 text-sm" onClick={() => setRetry(r => r + 1)}>دوباره</Button>}
+                {(playErr === 'network' || scene) && <Button className="!py-2.5 text-sm" onClick={() => setRetry(r => r + 1)}>دوباره</Button>}
                 {playErr === 'file' && !!song.yt.length && <Button className="!py-2.5 text-sm" onClick={detach}>پخش از یوتیوب</Button>}
-                <FileBtn onPick={attach} />
+                {scene ? <a className="inline-flex items-center rounded-2xl border border-white/10 bg-white/8 px-4 py-2.5 text-sm font-bold" target="_blank" rel="noopener" href={'https://www.youtube.com/watch?v=' + scene.yt}>باز کردن در یوتیوب ↗</a> : <FileBtn onPick={attach} />}
               </div>
             </div>
           ) : file ? (
@@ -250,7 +264,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
                 : <><span>{trErr ?? 'ترجمه چند خط نیامد.'}</span><button className="shrink-0 py-2 font-bold text-mint" onClick={() => translate(lines)}>دوباره</button></>}
             </div>
           )}
-          {lines.length > 0 && dur > 0 && data?.offsets[source] === undefined && !data?.versions.some(v => Math.abs(v.dur - dur) <= 2) && (
+          {!scene && lines.length > 0 && dur > 0 && data?.offsets[source] === undefined && !data?.versions.some(v => Math.abs(v.dur - dur) <= 2) && (
             <div className="flex items-center justify-between gap-3 px-4 pt-3 text-sm leading-6 text-slate-300">
               <span>طول این نسخه با متن یکی نیست. اگر متن جلو یا عقب است، زمانش را تنظیم کن.</span>
               <span className="flex shrink-0 gap-3 font-bold text-mint">
@@ -261,14 +275,14 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           )}
           <div ref={box} dir="ltr" onWheel={touched} onTouchMove={touched}
             className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-6 [mask-image:linear-gradient(transparent,#000_28px,#000_calc(100%-56px),transparent)]">
-            {lines.map((l, i) => <Line key={i} i={i} text={l.text} fa={showFa ? data?.fa[lineKey(l.text)] : undefined} active={i === cur} past={i < cur} onTap={seekLine} />)}
+            {lines.map((l, i) => <Line key={i} i={i} text={l.text} who={l.who !== lines[i - 1]?.who ? l.who : undefined} fa={showFa ? data?.fa[lineKey(l.text)] : undefined} active={i === cur} past={i < cur} onTap={seekLine} />)}
             {/* Room to bring the last line up. An element, not padding: padding would stop this box from shrinking on small phones. */}
             <div className="h-[40vh]" />
           </div>
           {!lines.length && (
             <div className="absolute inset-x-0 top-1/4 px-6 text-center">
-              {lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p><Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button></>
-                : <motion.p className="text-slate-400" animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>دارم متن آهنگ را می‌آورم…</motion.p>}
+              {lyricsErr ? <><p className="leading-7 text-slate-300">{lyricsErr}</p>{scene && !canWatch() ? <Button variant="soft" className="mt-3" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button> : <Button variant="soft" className="mt-3" onClick={() => loadLyrics()}>دوباره</Button>}</>
+                : <motion.p className="text-slate-400" animate={{ opacity: [1, 0.45, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}>{scene ? 'هوش مصنوعی دارد به صحنه گوش می‌دهد و متن و ترجمه را می‌نویسد. بار اول کمی طول می‌کشد؛ تا آن موقع صحنه را ببین.' : 'دارم متن آهنگ را می‌آورم…'}</motion.p>}
             </div>
           )}
 
@@ -301,7 +315,7 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           onReplay={() => { setSheet(null); setLoop(spoken); seekLine(spoken) }} />}
       </Sheet>
 
-      {notes && (
+      {notes && !scene && (
         <SongNotes song={song} grammar={grammar} ended={notes === 'ended'} canHear={g => findLine(lines, g.said) >= 0}
           onHear={g => { const i = findLine(lines, g.said); closeNotes(); setLoop(null); seekLine(i) }}
           onReplay={() => { closeNotes(); setLoop(null); player.current?.seek(0); player.current?.play() }}
@@ -309,10 +323,15 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
           onMake={async () => update({ grammar: await grammarFor(song, lines) })}
           saveBtn={n => <SaveBtn front={n.en} back={n.fa} example={n.ex} source={song.title} />} />
       )}
+      {scene && (
+        <Sheet open={sheet === 'notes'} onClose={() => { stopSpeaking(); setSheet(null) }} title="نکته‌های این صحنه">
+          <SceneNotes scene={scene} tips={data?.tips} />
+        </Sheet>
+      )}
 
-      <Sheet open={sheet === 'sync'} onClose={() => setSheet(null)} title="هم‌زمان کردن متن با آهنگ">
+      <Sheet open={sheet === 'sync'} onClose={() => setSheet(null)} title={scene ? 'هم‌زمان کردن متن با صحنه' : 'هم‌زمان کردن متن با آهنگ'}>
         <div className="space-y-4 pb-2">
-          <p className="text-sm leading-7 text-slate-300">اگر متن جلوتر یا عقب‌تر از خواننده است، آهنگ را از اول پخش کن و درست وقتی این خط شروع شد دکمه را بزن:</p>
+          <p className="text-sm leading-7 text-slate-300">{scene ? 'اگر متن جلوتر یا عقب‌تر از صداست، صحنه' : 'اگر متن جلوتر یا عقب‌تر از خواننده است، آهنگ'} را از اول پخش کن و درست وقتی این خط شروع شد دکمه را بزن:</p>
           <p dir="ltr" className="en rounded-2xl bg-white/5 p-4 text-center text-lg font-bold">{first?.text}</p>
           <div className="flex gap-2">
             <Button variant="soft" className="flex-1" disabled={!ready} onClick={() => { setLoop(null); player.current?.seek(0); player.current?.play() }}>پخش از اول</Button>
@@ -323,17 +342,19 @@ export default function SongPlayer({ song, onBack }: { song: Song; onBack: () =>
             <span className="en tabular-nums text-slate-300">{offset > 0 ? '+' : ''}{offset.toFixed(1)} s</span>
             <Button variant="soft" className="!px-4 text-sm" onClick={() => setOffset(offset + 0.5)}><span dir="rtl">متن دیرتر</span></Button>
           </div>
-          {!file && <div className="border-t border-white/8 pt-4"><p className="mb-3 text-sm leading-7 text-slate-400">فایل خود آهنگ را داری؟ با آن بدون یوتیوب و بدون اینترنت پخش می‌شود.</p><FileBtn onPick={f => { setSheet(null); void attach(f) }} /></div>}
+          {scene && <div className="border-t border-white/8 pt-4"><p className="mb-3 text-sm leading-7 text-slate-400">متن غلط دارد یا خط‌ها جابه‌جاست؟ مدل دقیق‌تر یک بار دیگر گوش می‌دهد. سهمیهٔ رایگان این مدل در روز کم است.</p><Button variant="soft" className="w-full text-sm" disabled={redo} onClick={rebuild}>{redo ? 'دارم دوباره گوش می‌دهم…' : 'ساختن دوبارهٔ متن'}</Button></div>}
+          {!scene && !file && <div className="border-t border-white/8 pt-4"><p className="mb-3 text-sm leading-7 text-slate-400">فایل خود آهنگ را داری؟ با آن بدون یوتیوب و بدون اینترنت پخش می‌شود.</p><FileBtn onPick={f => { setSheet(null); void attach(f) }} /></div>}
         </div>
       </Sheet>
     </motion.main>
   )
 }
 
-const Line = memo(function Line({ i, text, fa, active, past, onTap }: { i: number; text: string; fa?: string; active: boolean; past: boolean; onTap: (i: number) => void }) {
+const Line = memo(function Line({ i, text, who, fa, active, past, onTap }: { i: number; text: string; who?: string; fa?: string; active: boolean; past: boolean; onTap: (i: number) => void }) {
   return (
     <button onClick={() => onTap(i)} aria-current={active}
       className={`block w-full origin-left py-2.5 text-left transition-[opacity,transform] duration-300 [user-select:text] ${active ? 'scale-100 opacity-100' : `scale-[.94] ${past ? 'opacity-40' : 'opacity-60'}`}`}>
+      {who && <span className="en block text-sm font-bold text-violet">{who}</span>}
       {text ? (
         <span className="en block text-[25px] font-bold leading-[1.35]">
           {text.split(' ').map((w, k) => <span key={k}>{k > 0 && ' '}<span data-w className={active ? 'sung' : ''}>{w}</span></span>)}
@@ -359,9 +380,9 @@ function LinePractice({ song, line, fa, onReplay }: { song: Song; line: string; 
         {fa && <p className="mt-1 text-left leading-8 text-mint-soft">{fa}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="soft" className="!px-4 !py-3 text-sm" onClick={onReplay}>تکرار با آهنگ</Button>
-        <Button variant="soft" className="!px-4 !py-3 text-sm" onClick={() => speak(line, { rate: 0.85 })}><SpeakerIcon className="h-5 w-5" /> خواندن بدون آهنگ</Button>
-        {fa && <SaveBtn wide front={line} back={fa} source={song.title} />}
+        <Button variant="soft" className="!px-4 !py-3 text-sm" onClick={onReplay}>{song.scene ? 'تکرار با صدای فیلم' : 'تکرار با آهنگ'}</Button>
+        <Button variant="soft" className="!px-4 !py-3 text-sm" onClick={() => speak(line, { rate: 0.85 })}><SpeakerIcon className="h-5 w-5" /> {song.scene ? 'آرام و واضح' : 'خواندن بدون آهنگ'}</Button>
+        {fa && <SaveBtn wide front={line} back={fa} source={song.title} scene={!!song.scene} />}
       </div>
       <SayCheck target={line} />
       {note ? <p className="whitespace-pre-line rounded-2xl bg-white/5 p-4 text-sm leading-8">{note}</p>
@@ -370,9 +391,9 @@ function LinePractice({ song, line, fa, onReplay }: { song: Song; line: string; 
   )
 }
 
-function SaveBtn({ front, back, example, source, wide }: { front: string; back: string; example?: string; source: string; wide?: boolean }) {
+export function SaveBtn({ front, back, example, source, wide, scene }: { front: string; back: string; example?: string; source: string; wide?: boolean; scene?: boolean }) {
   const [done, setDone] = useState(false)
-  const save = () => { toast(addCard({ kind: 'phrase', front, back, example, source: 'song: ' + source }) ? 'به کارت‌های مرور اضافه شد' : 'این کارت از قبل هست'); setDone(true) }
+  const save = () => { toast(addCard({ kind: 'phrase', front, back, example, source: (scene ? 'film: ' : 'song: ') + source }) ? 'به کارت‌های مرور اضافه شد' : 'این کارت از قبل هست'); setDone(true) }
   return wide
     ? <Button variant="soft" className="!px-4 !py-3 text-sm" onClick={save} disabled={done}>{done ? '✓ در مرور' : '+ مرور'}</Button>
     : <IconBtn label="افزودن به مرور" onClick={save} className={done ? '!text-mint' : ''}>{done ? '✓' : '+'}</IconBtn>

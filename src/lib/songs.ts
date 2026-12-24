@@ -2,7 +2,8 @@ import type { Song } from '../data/songs'
 import type { SongGrammar } from '../data/songGrammar'
 import { AiError, chat, parseJson } from './ai'
 
-export interface LyricLine { t: number; text: string }
+/** `end` and `who` are known only for film scenes. */
+export interface LyricLine { t: number; text: string; end?: number; who?: string }
 export interface LyricVersion { dur: number; lines: LyricLine[] }
 
 /** Everything a song needs on this device. Lyrics and translations never leave it, except to the learner's own AI. */
@@ -14,6 +15,8 @@ export interface SongData {
   offsets: Record<string, number>
   /** Grammar points written by the learner's AI, for songs they added themselves */
   grammar?: SongGrammar[]
+  /** Film scenes only: grammar and usage points found in the dialogue */
+  tips?: { en: string; fa: string; tip: string; ex: string }[]
 }
 
 // ---------- On-device storage ----------
@@ -149,7 +152,7 @@ export async function translateLines(song: Song, lines: LyricLine[], have: Recor
     const text = await chat([
       {
         role: 'system',
-        content: 'You translate song lines for a Persian-speaking learner of English. Translate each numbered line into natural, simple, conversational Persian that keeps the meaning of the English line, so the learner can match the two. Translate idioms by meaning, never word by word. Use the other lines as context. One Persian line per number: never merge, split, skip or add lines. If a line is only sounds (oh, la la), write the sounds in Persian letters. Reply with JSON only: {"1":"...","2":"..."}',
+        content: (song.scene ? 'These are lines from a film scene, not a song. ' : '') + 'You translate song lines for a Persian-speaking learner of English. Translate each numbered line into natural, simple, conversational Persian that keeps the meaning of the English line, so the learner can match the two. Translate idioms by meaning, never word by word. Use the other lines as context. One Persian line per number: never merge, split, skip or add lines. If a line is only sounds (oh, la la), write the sounds in Persian letters. Reply with JSON only: {"1":"...","2":"..."}',
       },
       { role: 'user', content: `Song: ${song.title}, by ${song.artist}\n\n` + todo.map(([, t], i) => `${i + 1}. ${t}`).join('\n') },
     ], { json: true, temperature: 0.3, maxTokens: 6000 })
@@ -164,9 +167,9 @@ export const explainLine = (song: Song, line: string) =>
   chat([
     {
       role: 'system',
-      content: 'You are an accurate English teacher for a Persian speaker aiming for IELTS 7 with an American accent. Explain one line of a song in Persian, in at most 4 short bullet points starting with "• ": the real meaning, any idiom or phrasal verb, one grammar point, and how the words link or reduce when sung or said. If the line uses poetic or non-standard grammar that would be wrong in an exam, say so. Finish with one everyday English example sentence of your own. Plain text, no markdown.',
+      content: 'You are an accurate English teacher for a Persian speaker aiming for IELTS 7 with an American accent. Explain one line of a ' + (song.scene ? 'film scene' : 'song') + ' in Persian, in at most 4 short bullet points starting with "• ": the real meaning, any idiom or phrasal verb, one grammar point, and how the words link or reduce when sung or said. If the line uses poetic or non-standard grammar that would be wrong in an exam, say so. Finish with one everyday English example sentence of your own. Plain text, no markdown.',
     },
-    { role: 'user', content: `Song: ${song.title}, by ${song.artist}\nLine: ${line}` },
+    { role: 'user', content: `${song.scene ? 'Film scene' : 'Song'}: ${song.title}, ${song.scene ? 'from' : 'by'} ${song.artist}\nLine: ${line}` },
   ], { temperature: 0.3, maxTokens: 700 })
 
 export async function grammarFor(song: Song, lines: LyricLine[]): Promise<SongGrammar[]> {
