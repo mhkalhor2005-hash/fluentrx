@@ -4,6 +4,7 @@ import { useApp, todayKey } from '../lib/store'
 import { streakInfo } from '../lib/streak'
 import { dueCards } from '../lib/srs'
 import { hasAi } from '../lib/ai'
+import { START_COINS } from '../lib/drills'
 import { useNav } from '../nav'
 import { MODES } from '../data/tutor'
 
@@ -40,6 +41,13 @@ export default function Today() {
     { id: 'cp', icon: '📈', fa: 'چک‌پوینت هفتگی', sub: cpDue ? 'وقتش رسیده: ۳ دقیقه، پیشرفتت را عددی ببین' : `آخرین: ${faNum(lastCp!.wpm)} کلمه در دقیقه${lastCp!.band ? ` · باند ${faNum(lastCp!.band)}` : ''}`, hot: cpDue && !!s.placement, done: !cpDue, go: () => nav.open({ kind: 'checkpoint' }) },
     { id: 'flu', icon: '⚡', fa: 'تمرین روانی ۴/۳/۲', sub: 'یک موضوع، سه بار، هر بار سریع‌تر. بدون هوش مصنوعی', hot: false, done: false, go: () => nav.open({ kind: 'fluency' }) },
   ]
+
+  const betDue = Object.values(s.bets?.items ?? {}).filter(b => b.missed && +new Date(b.due) <= Date.now()).length
+  const games = [
+    { kind: 'leo', icon: '🧑‍🎓', fa: 'شاگردت را درست کن', sub: 'لئو غلط می‌گوید؛ درستش کن و بگو چرا' },
+    { kind: 'bet', icon: '🪙', fa: 'شرط ببند', sub: betDue ? `${faNum(betDue)} نکته که باخته بودی برگشته` : `درست یا غلط؟ ${faNum(s.bets?.coins ?? START_COINS)} سکه داری` },
+    { kind: 'wordcam', icon: '📷', fa: 'دوربین کلمه', sub: 'عکس بگیر و اسم انگلیسی چیزها را یاد بگیر' },
+  ] as const
 
   return (
     <Page>
@@ -129,6 +137,19 @@ export default function Today() {
           </span>
           <span className="text-slate-500">‹</span>
         </motion.button>
+
+        <motion.p variants={item} className="px-1 pt-2 text-sm font-bold text-slate-400">گرامر و کلمه، با بازی</motion.p>
+        {games.map(g => (
+          <motion.button key={g.kind} variants={item} whileTap={{ scale: 0.98 }} onClick={() => nav.open({ kind: g.kind })}
+            className="glass flex w-full items-center gap-4 rounded-3xl p-4 text-right">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/6 text-2xl">{g.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold">{g.fa}</span>
+              <span className="mt-0.5 block text-sm leading-6 text-slate-400">{g.sub}</span>
+            </span>
+            <span className="text-slate-500">‹</span>
+          </motion.button>
+        ))}
 
         <motion.p variants={item} className="px-1 pt-2 text-sm font-bold text-slate-400">آزمون‌ها و تمرین‌های ویژه</motion.p>
         {[...extras].sort((a, b) => Number(b.hot) - Number(a.hot)).map(t => (
