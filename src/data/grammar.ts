@@ -1,3 +1,5 @@
+import type { Track } from '../lib/types'
+
 /**
  * Hand-written grammar bank for "teach Leo" and "place your bet".
  * Every rule has two sentence pairs, so when it comes back the learner has to know the rule, not the sentence.
@@ -100,6 +102,53 @@ const BANK: Record<string, Row[]> = {
   ],
 }
 
-export const RULES: Rule[] = Object.entries(BANK).flatMap(([cat, rows]) => rows.map(([id, ruleFa, whyEn, w1, r1, f1, w2, r2, f2]) => ({
+/** Exam grammar for the IELTS track: the mistakes that cost marks in essays, reports and Part 3 answers. */
+const BANK_IELTS: Record<string, Row[]> = {
+  articles: [
+    ['ia1', 'وقتی دربارهٔ گروهی از آدم‌ها یا چیزها به‌طور کلی حرف می‌زنیم، جمعِ بدون the می‌آید.', 'For a group in general, use the plural without "the".', 'The teenagers all over the world use phones.', 'Teenagers all over the world use phones.', 'teenagers all over', 'The computers have changed the way people work since the 1980s.', 'Computers have changed the way people work since the 1980s.', 'computers have changed'],
+    ['ia2', 'the + صفت یعنی همهٔ آن گروه: the elderly، the poor.', 'the + adjective means the whole group: the elderly, the poor.', 'Governments should help poor.', 'Governments should help the poor.', 'the poor', 'Hospitals must care for elderly.', 'Hospitals must care for the elderly.', 'the elderly'],
+  ],
+  agreement: [
+    ['ig1', 'the number of فعل مفرد می‌گیرد.', '"The number of" takes a singular verb.', 'The number of cars have increased.', 'The number of cars has increased.', 'cars has increased', 'The number of visitors were low.', 'The number of visitors was low.', 'visitors was low'],
+    ['ig2', 'فعل با فاعل اصلی جور می‌شود، نه با آخرین اسم قبل از فعل.', 'The verb agrees with the main subject, not with the nearest noun.', 'The cost of these projects are high.', 'The cost of these projects is high.', 'projects is high', 'The effects of climate change is serious.', 'The effects of climate change are serious.', 'change are serious'],
+    ['ig3', 'one of + جمع، ولی فعل مفرد.', '"One of the ..." has a plural noun but a singular verb.', 'One of the main reasons are money.', 'One of the main reasons is money.', 'reasons is money', 'One of the biggest problems are pollution.', 'One of the biggest problems is pollution.', 'problems is pollution'],
+  ],
+  tense: [
+    ['it1', 'برای بازهٔ گذشتهٔ تمام‌شده در نمودار، گذشتهٔ ساده می‌آید.', 'For a finished past period, use the simple past.', 'Sales have risen between 1990 and 2000.', 'Sales rose between 1990 and 2000.', 'sales rose', 'In 2005 the figure has reached 40%.', 'In 2005 the figure reached 40%.', 'figure reached'],
+    ['it2', 'برای پیش‌بینی رسمی is expected to یا is projected to می‌آید.', 'For forecasts, use is expected to or is projected to.', 'The population is expecting to grow.', 'The population is expected to grow.', 'is expected to', 'The figure is projecting to fall.', 'The figure is projected to fall.', 'is projected to'],
+    ['it3', 'کاری که قبل از یک کار گذشتهٔ دیگر تمام شده، had + شکل سوم می‌گیرد.', 'An action finished before another past action takes had + past participle.', 'By 2010, the number has doubled.', 'By 2010, the number had doubled.', 'had doubled', 'By the time help came, the fire has destroyed the building.', 'By the time help came, the fire had destroyed the building.', 'had destroyed'],
+  ],
+  word_order: [
+    ['iw1', 'although و but را در یک جمله با هم نیاور.', 'Use although or but, not both.', 'Although it is expensive, but it is useful.', 'Although it is expensive, it is useful.', 'expensive it is useful', 'Although cars are fast, but they pollute the air.', 'Although cars are fast, they pollute the air.', 'fast they pollute'],
+    ['iw2', 'بعد از despite اسم یا ing می‌آید نه جملهٔ کامل.', 'After despite use a noun or -ing, not a full clause.', 'Despite it was raining, the match continued.', 'Despite the rain, the match continued.', 'despite the rain|although it was raining|despite the fact that it was raining', 'Despite they had little money, they were happy.', 'Despite having little money, they were happy.', 'despite having|although they had|despite the fact that they had'],
+    ['iw3', 'Not only در اول جمله فعل کمکی را جلوی فاعل می‌آورد.', 'After "Not only" at the start, the helper verb comes before the subject.', 'Not only it saves time, but it also saves money.', 'Not only does it save time, but it also saves money.', 'not only does it save|it not only saves', 'Not only they work hard, but they also study.', 'Not only do they work hard, but they also study.', 'not only do they work|they not only work'],
+  ],
+  prepositions: [
+    ['ip1', 'an increase in + چیزی که زیاد شده.', 'We say an increase in something.', 'There was an increase of unemployment.', 'There was an increase in unemployment.', 'increase in', 'There was a fall of the birth rate.', 'There was a fall in the birth rate.', 'fall in'],
+    ['ip2', 'اندازهٔ تغییر by می‌گیرد و مقصد تغییر to.', 'Use by for the size of the change and to for the final number.', 'It rose with 10%, from 20% to 30%.', 'It rose by 10 percentage points, from 20% to 30%.', 'rose by', 'Prices fell with a third.', 'Prices fell by a third.', 'fell by'],
+    ['ip3', 'discuss حرف اضافه نمی‌گیرد.', 'Discuss takes no preposition.', 'This essay will discuss about both views.', 'This essay will discuss both views.', 'discuss both', 'We discussed about the problem.', 'We discussed the problem.', 'discussed the'],
+  ],
+  word_choice: [
+    ['ic1', 'برای نظر خودت In my opinion می‌آید، نه According to me.', 'For your own view say "in my opinion", not "according to me".', 'According to me, school uniforms are useful.', 'In my opinion, school uniforms are useful.', 'in my opinion|in my view|i think|i believe', 'According to me, this is a bad idea.', 'In my view, this is a bad idea.', 'in my opinion|in my view|i think|i believe'],
+    ['ic2', 'affect فعل است و effect اسم.', 'Affect is the verb and effect is the noun.', 'Pollution has a serious affect on health.', 'Pollution has a serious effect on health.', 'serious effect', 'Noise effects our sleep.', 'Noise affects our sleep.', 'affects our'],
+  ],
+  plurals: [
+    ['il1', 'research و evidence و knowledge جمع بسته نمی‌شوند.', 'Research, evidence and knowledge are uncountable, so no -s.', 'Many researches show this link.', 'Much research shows this link.', 'much research|many studies|a lot of research', 'There are many evidences for this.', 'There is a lot of evidence for this.', 'a lot of evidence|much evidence|plenty of evidence'],
+    ['il2', 'fewer برای قابل شمارش و less برای غیرقابل شمارش است.', 'Use fewer with countable nouns and less with uncountable ones.', 'There should be less cars in cities.', 'There should be fewer cars in cities.', 'fewer cars', 'We should use fewer water.', 'We should use less water.', 'less water'],
+  ],
+  verb_patterns: [
+    ['iv1', 'prevent + کسی + from + فعل ing.', 'The pattern is prevent + someone + from + -ing.', 'The law prevents people to smoke indoors.', 'The law prevents people from smoking indoors.', 'from smoking', 'High prices prevent students to study abroad.', 'High prices prevent students from studying abroad.', 'from studying'],
+    ['iv2', 'بعد از lead to و contribute to اسم یا ing می‌آید.', 'After lead to and contribute to, use a noun or -ing.', 'This can lead to lose your job.', 'This can lead to losing your job.', 'to losing', 'Trees contribute to make cities cooler.', 'Trees contribute to making cities cooler.', 'to making'],
+  ],
+  pronouns: [
+    ['in1', 'whose برای مالکیت است؛ which its نداریم.', 'Use whose for possession, not which its.', 'It is a country which its economy is growing.', 'It is a country whose economy is growing.', 'whose economy', 'They helped students which their parents were poor.', 'They helped students whose parents were poor.', 'whose parents'],
+  ],
+}
+
+const toRules = (bank: Record<string, Row[]>): Rule[] => Object.entries(bank).flatMap(([cat, rows]) => rows.map(([id, ruleFa, whyEn, w1, r1, f1, w2, r2, f2]) => ({
   id, cat, ruleFa, whyEn, pairs: [{ wrong: w1, right: r1, fix: f1 }, { wrong: w2, right: r2, fix: f2 }] as [Pair, Pair],
 })))
+
+export const RULES = toRules(BANK)
+export const RULES_IELTS = toRules(BANK_IELTS)
+export const rulesFor = (t: Track) => (t === 'ielts' ? RULES_IELTS : RULES)

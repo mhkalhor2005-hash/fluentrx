@@ -1,3 +1,5 @@
+import { modeTrack } from './track'
+import { trackNow } from './store'
 import type { AppState, ErrorStat } from './types'
 
 /**
@@ -32,7 +34,7 @@ export function mergeFacts(old: string[], add: string[]): string[] {
   return out.slice(0, MAX_FACTS)
 }
 
-const kind = (id: string) => (id.startsWith('rx') ? 'a pharmacy role-play' : id.startsWith('ielts') ? 'IELTS practice' : 'a free conversation')
+const kind = (id: string) => (id.startsWith('us') ? 'an everyday-life role-play' : id.startsWith('rx') ? 'a pharmacy role-play' : id.startsWith('ielts') ? 'IELTS practice' : 'a free conversation')
 
 const ago = (iso: string) => {
   const d = Math.round(daysAgo(iso))
@@ -42,7 +44,7 @@ const ago = (iso: string) => {
 /** Lines for the tutor's system prompt. Examiner modes get none of the personal history: a real examiner does not know you. */
 export function memoryLines(s: AppState, examiner: boolean): string[] {
   const lines: string[] = []
-  const reported = s.sessions.filter(x => x.report)
+  const reported = s.sessions.filter(x => x.report && modeTrack(x.mode) === trackNow(s))
   const recentBands = reported.slice(-5).map(x => x.report!.band)
   if (recentBands.length) lines.push(`Recent session band estimates (oldest to newest): ${recentBands.join(', ')}.`)
 

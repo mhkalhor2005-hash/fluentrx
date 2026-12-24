@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppState, DayStat } from './types'
+import type { AppState, DayCounts, StudyState, Track } from './types'
 import { GEMINI_LIVE_MODEL, presetOf } from './providers'
 
 const KEY = 'fluentrx:v1'
@@ -116,24 +116,43 @@ export const importData = (json: string) => {
   if (parsed.version !== 1) throw new Error('bad file')
   setState(() => revive(parsed))
 }
-export const resetAll = () => setState(() => defaultState())
+export const resetAll = () => {
+  // Half-finished answers are kept beside the main state
+  try { Object.keys(localStorage).filter(k => k.startsWith('fluentrx:kept:')).forEach(k => localStorage.removeItem(k)) } catch { /* private mode */ }
+  setState(() => defaultState())
+}
 
 export const todayKey = (d = new Date()) => {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
 }
 
-export const bumpDay = (patch: Partial<DayStat>) =>
+const zero = (): DayCounts => ({ minutes: 0, reviews: 0, talkTurns: 0, pronTries: 0 })
+const add = <T extends DayCounts>(d: T, p: Partial<DayCounts>): T => ({
+  ...d,
+  minutes: d.minutes + (p.minutes ?? 0),
+  reviews: d.reviews + (p.reviews ?? 0),
+  talkTurns: d.talkTurns + (p.talkTurns ?? 0),
+  pronTries: d.pronTries + (p.pronTries ?? 0),
+})
+
+export const trackNow = (s: AppState = state): Track => s.track ?? 'daily'
+
+export const bumpDay = (patch: Partial<DayCounts>, nightQuiz?: { right: number; total: number }) =>
   setState(s => {
-    const k = todayKey()
-    const d = s.days[k] ?? { minutes: 0, reviews: 0, talkTurns: 0, pronTries: 0 }
-    s.days[k] = {
-      ...d,
-      minutes: d.minutes + (patch.minutes ?? 0),
-      reviews: d.reviews + (patch.reviews ?? 0),
-      talkTurns: d.talkTurns + (patch.talkTurns ?? 0),
-      pronTries: d.pronTries + (patch.pronTries ?? 0),
-    }
+    const k = todayKey(), t = trackNow(s)
+    const d = add(s.days[k] ?? zero(), patch)
+    const mine = add(d.by?.[t] ?? zero(), patch)
+    s.days[k] = { ...d, ...(nightQuiz ? { nightQuiz } : {}), by: { ...d.by, [t]: nightQuiz ? { ...mine, nightQuiz } : mine } }
   })
+
+/** Today's numbers for one track */
+export const dayOf = (s: AppState, t: Track) => s.days[todayKey()]?.by?.[t] ?? zero()
+
+export const emptyStudy = (): StudyState => ({ lessons: {}, tests: [], essays: [], drafts: {}, texts: [] })
+export const studyOf = (s: AppState): StudyState => s.study ?? EMPTY
+const EMPTY = emptyStudy()
+/** Change the study progress in place */
+export const setStudy = (fn: (st: StudyState) => void) => setState(s => { s.study ??= emptyStudy(); fn(s.study) })
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)

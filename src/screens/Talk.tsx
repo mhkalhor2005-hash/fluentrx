@@ -9,6 +9,7 @@ import { addCard } from '../lib/srs'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import { weekKey } from '../lib/streak'
 import { mergeFacts, rankedErrors } from '../lib/memory'
+import { levelFromBand, modeTrack } from '../lib/track'
 import type { LiveFeedback, SessionReport } from '../lib/types'
 import { FeedbackCard } from '../components/Feedback'
 import { useNav } from '../nav'
@@ -66,7 +67,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     setPhase('speaking')
     await speak(t)
     setPhase(p => (p === 'speaking' ? 'idle' : p))
-    if (handsFreeRef.current && mode.id !== 'ielts2') startListening(true)
+    if (handsFreeRef.current && mode.id !== 'ielts2' && mode.id !== 'ielts-mock') startListening(true)
   }
   const handsFreeRef = useRef(handsFree)
   useEffect(() => { handsFreeRef.current = handsFree }, [handsFree])
@@ -162,7 +163,7 @@ export default function Talk({ modeId, preset }: { modeId: string; preset?: Mode
     } finally { setReportBusy(false) }
   }
 
-  if (phase === 'report') return <Report r={report} busy={reportBusy} stage={stage} onClose={() => nav.close()} />
+  if (phase === 'report') return <Report r={report} busy={reportBusy} stage={stage} daily={modeTrack(mode.id) === 'daily'} onClose={() => nav.close()} />
 
   const lastAssistant = [...turns].reverse().find(t => t.role === 'assistant')
   return (
@@ -283,7 +284,7 @@ export const TypingDots = () => (
   </span>
 )
 
-export function Report({ r, busy, stage, tips = [], onClose }: { r: SessionReport | null; busy: boolean; stage?: string; tips?: LiveFeedback[]; onClose: () => void }) {
+export function Report({ r, busy, stage, tips = [], daily = false, onClose }: { /** Everyday track: levels instead of IELTS bands */ daily?: boolean; r: SessionReport | null; busy: boolean; stage?: string; tips?: LiveFeedback[]; onClose: () => void }) {
   const crit = r ? [
     { k: 'روانی و انسجام', en: 'Fluency & Coherence', v: r.fc },
     { k: 'واژگان', en: 'Lexical Resource', v: r.lr },
@@ -308,7 +309,7 @@ export function Report({ r, busy, stage, tips = [], onClose }: { r: SessionRepor
       ) : (
         <div className="space-y-4">
           <Card className="flex items-center gap-5 bg-gradient-to-br from-violet/15 to-mint/5">
-            <Ring value={r.band / 9} size={96} stroke={9}><div className="text-center"><p className="text-2xl font-extrabold">{faNum(r.band)}</p><p className="text-[10px] text-slate-400">باند تخمینی</p></div></Ring>
+            <Ring value={r.band / 9} size={96} stroke={9}><div className="text-center"><p className="text-2xl font-extrabold">{daily ? <En>{levelFromBand(r.band)}</En> : faNum(r.band)}</p><p className="text-[10px] text-slate-400">{daily ? 'سطح تخمینی' : 'باند تخمینی'}</p></div></Ring>
             <p className="flex-1 text-sm leading-7">{r.summaryFa}</p>
           </Card>
           {r.source && (
@@ -316,14 +317,14 @@ export function Report({ r, busy, stage, tips = [], onClose }: { r: SessionRepor
               {r.source === 'verbatim'
                 ? '✓ خطاها از متن کلمه‌به‌کلمهٔ صدای خودت پیدا شده‌اند.'
                 : 'این گزارش از متن خودکار مکالمه ساخته شد؛ ممکن است بعضی خطاهای کوچک دیده نشده باشند.'}
-              {' '}باندها تخمینی‌اند (حدود ±۰٫۵).
+              {daily ? ' سطح‌ها تخمینی‌اند.' : ' باندها تخمینی‌اند (حدود ±۰٫۵).'}
             </p>
           )}
           <Card className="grid grid-cols-2 gap-3">
             {crit.map(c => (
               <div key={c.en} className="rounded-2xl bg-white/5 p-3">
                 <p className="text-xs text-slate-400">{c.k}</p>
-                <p className="mt-1 text-xl font-extrabold">{faNum(c.v)}</p>
+                <p className="mt-1 text-xl font-extrabold">{daily ? <En>{levelFromBand(c.v)}</En> : faNum(c.v)}</p>
                 <p className="en text-[10px] text-slate-500">{c.en}</p>
               </div>
             ))}

@@ -5,7 +5,8 @@ import { CLUSTERS, PAIRS, SHADOW, STRESS, type ShadowLine } from '../data/pron'
 import { bestOf, type WordResult } from '../lib/score'
 import { apiSttPreferred, listen, micErrorFa, record, speak, usVoices, type Listener, type Recording } from '../lib/speech'
 import { aiErrorFa, hasStt, transcribe } from '../lib/ai'
-import { bumpDay, setState, useApp } from '../lib/store'
+import { bumpDay, setState, trackNow, useApp } from '../lib/store'
+import { useNav } from '../nav'
 
 type Tab = 'pairs' | 'stress' | 'clusters' | 'shadow'
 const TABS: { id: Tab; fa: string }[] = [
@@ -17,8 +18,10 @@ const TABS: { id: Tab; fa: string }[] = [
 
 export default function Pron() {
   const [tab, setTab] = useState<Tab>('shadow')
+  const nav = useNav()
   return (
-    <Page title="تلفظ" subtitle="اول درست شنیدن، بعد درست گفتن. حداقل ۸ هفته پیوسته.">
+    <Page title="تلفظ" subtitle="اول درست شنیدن، بعد درست گفتن. حداقل ۸ هفته پیوسته."
+      action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => nav.close()}>بستن</Button>}>
       <div className="glass mb-5 flex rounded-2xl p-1">
         {TABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} className="relative flex-1 py-2.5 text-sm font-bold">
@@ -159,14 +162,16 @@ function Pairs() {
 }
 
 function Stress() {
+  const track = useApp(trackNow)
+  const list = useMemo(() => STRESS.filter(w => (w.track ?? 'daily') === track), [track])
   const [i, setI] = useState(0)
   const [pick, setPick] = useState<number | null>(null)
-  const w = STRESS[i]
+  const w = list[i]
   return (
     <div className="space-y-4">
       <Card><p className="text-sm leading-7 text-slate-300">فارسی تکیه تقریباً ثابت دارد ولی انگلیسی نه. تکیه اشتباه بیشتر از یک صدای اشتباه فهم را خراب می‌کند. هجای پرتکیه را انتخاب کن.</p></Card>
       <Card className="text-center">
-        <p className="text-sm text-slate-400">{w.fa} · {faNum(i + 1)} از {faNum(STRESS.length)}</p>
+        <p className="text-sm text-slate-400">{w.fa} · {faNum(i + 1)} از {faNum(list.length)}</p>
         <div dir="ltr" className="mt-5 flex flex-wrap justify-center gap-2">
           {w.syl.map((s, k) => (
             <motion.button key={k} whileTap={{ scale: 0.92 }} disabled={pick !== null}
@@ -180,7 +185,7 @@ function Stress() {
             <p className="text-center">{pick === w.stress ? '✓ درست' : 'تکیه روی هجای سبز است'}</p>
             <div className="mt-2 flex justify-center"><IconBtn label="شنیدن" onClick={() => speak(w.word, { rate: 0.85 })}><SpeakerIcon className="h-5 w-5" /></IconBtn></div>
             <SayCheck target={w.word} />
-            <Button className="mt-4 w-full" onClick={() => { setPick(null); setI((i + 1) % STRESS.length) }}>بعدی</Button>
+            <Button className="mt-4 w-full" onClick={() => { setPick(null); setI((i + 1) % list.length) }}>بعدی</Button>
           </motion.div>
         )}
       </Card>
@@ -192,7 +197,7 @@ function Clusters() {
   const scores = useApp(s => s.pronScores)
   return (
     <div className="space-y-3">
-      <Card><p className="text-sm leading-7 text-slate-300">فارسی‌زبان‌ها معمولاً قبل یا وسط خوشه صامت یک «اِ» اضافه می‌کنند (اِسترانگ). این کلمه‌ها در داروسازی زیاد می‌آیند.</p></Card>
+      <Card><p className="text-sm leading-7 text-slate-300">فارسی‌زبان‌ها معمولاً قبل یا وسط خوشه صامت یک «اِ» اضافه می‌کنند (اِسترانگ). این کلمه‌ها زیاد به کار می‌آیند.</p></Card>
       {CLUSTERS.map(c => (
         <Card key={c.word}>
           <div className="flex items-center justify-between">
@@ -213,8 +218,9 @@ function Clusters() {
 }
 
 function Shadow() {
+  const ielts = useApp(trackNow) === 'ielts'
   const [tag, setTag] = useState<ShadowLine['tag'] | 'all'>('all')
-  const list = SHADOW.filter(s => tag === 'all' || s.tag === tag)
+  const list = SHADOW.filter(s => (s.tag === 'ielts') === ielts && (tag === 'all' || s.tag === tag))
   const [i, setI] = useState(0)
   const line = list[i % list.length]
   const [rate, setRate] = useState(0.85)
@@ -223,11 +229,11 @@ function Shadow() {
   return (
     <div className="space-y-4">
       <Card><p className="text-sm leading-7 text-slate-300">گوش بده، بعد هم‌زمان با صدا تکرار کن (ریتم و آهنگ را تقلید کن، نه فقط کلمه‌ها). بعد خودت تنها بگو و صدایت را با اصل مقایسه کن.</p></Card>
-      <div className="flex gap-2">
-        {([['all', 'همه'], ['ielts', 'آیلتس'], ['pharmacy', 'داروسازی'], ['daily', 'روزمره']] as const).map(([k, fa]) => (
+      {!ielts && <div className="flex gap-2">
+        {([['all', 'همه'], ['pharmacy', 'داروسازی'], ['daily', 'روزمره']] as const).map(([k, fa]) => (
           <button key={k} onClick={() => { setTag(k); setI(0) }} className={`rounded-full border px-4 py-2 text-sm font-bold ${tag === k ? 'border-mint bg-mint/15 text-mint' : 'border-white/10 bg-white/5'}`}>{fa}</button>
         ))}
-      </div>
+      </div>}
       <Card>
         <AnimatePresence mode="wait">
           <motion.div key={line.text} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}>

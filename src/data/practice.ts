@@ -12,7 +12,29 @@ export const CUES: { topic: string; points: string[]; explain: string }[] = [
   { topic: 'Describe a healthy habit you have.', points: ['what it is', 'when you started it', 'how it helps you'], explain: 'why you think it is a good habit' },
   { topic: 'Describe a trip you would like to take in the future.', points: ['where you would go', 'who you would go with', 'what you would do there'], explain: 'why you would like to take this trip' },
   { topic: 'Describe a time you had to speak in public.', points: ['when and where it was', 'what you talked about', 'how you felt'], explain: 'how you felt about it afterwards' },
+  { topic: 'Describe a law you think is good for your country.', points: ['what the law is', 'how you learned about it', 'who it affects'], explain: 'why you think it is a good law' },
+  { topic: 'Describe an environmental problem in your area.', points: ['what the problem is', 'what causes it', 'who it affects'], explain: 'what you think should be done about it' },
+  { topic: 'Describe a time you changed your opinion about something.', points: ['what the subject was', 'what you believed at first', 'what made you change your mind'], explain: 'how you felt about changing your opinion' },
+  { topic: 'Describe a person who has an interesting job.', points: ['who the person is', 'what the job involves', 'how you know them'], explain: 'why you find this job interesting' },
+  { topic: 'Describe a building that you find impressive.', points: ['where it is', 'what it looks like', 'what it is used for'], explain: 'why you find it impressive' },
+  { topic: 'Describe a piece of advice that helped you.', points: ['who gave it to you', 'what the advice was', 'when you received it'], explain: 'how it helped you' },
+  { topic: 'Describe a tradition in your country that you enjoy.', points: ['what it is', 'when it takes place', 'what people do'], explain: 'why you enjoy it' },
+  { topic: 'Describe a time you had to wait for a long time.', points: ['what you were waiting for', 'where you were', 'what you did while you waited'], explain: 'how you felt about waiting' },
   { topic: 'Describe an achievement you are proud of.', points: ['what you achieved', 'how long it took', 'why it matters to you'], explain: 'why you are proud of it' },
+]
+
+/** Weekly checkpoint for the everyday track: the stories people really tell each other. */
+export const DAILY_CUES: typeof CUES = [
+  { topic: 'Tell a friend about the best meal you have had recently.', points: ['where you were', 'who you were with', 'what you ate'], explain: 'what made it so good' },
+  { topic: 'Tell a friend about a day when everything went wrong.', points: ['when it was', 'what happened first', 'how the day ended'], explain: 'how you feel about it now' },
+  { topic: 'Tell a new neighbor about yourself.', points: ['where you are from', 'what you do', 'what you like to do for fun'], explain: 'why you moved here' },
+  { topic: 'Tell a friend about someone you helped at the pharmacy.', points: ['who the person was', 'what they needed', 'what you told them'], explain: 'how it turned out' },
+  { topic: 'Tell a coworker about your weekend.', points: ['what you did', 'who you saw', 'one funny or surprising thing'], explain: 'what you want to do next weekend' },
+  { topic: 'Convince a friend to visit your hometown.', points: ['what to see', 'what to eat', 'when to come'], explain: 'why they would love it' },
+  { topic: 'Explain a small problem in your apartment to your landlord.', points: ['what is broken', 'when it started', 'what you have already tried'], explain: 'what you would like them to do' },
+  { topic: 'Tell a friend about a show or movie you could not stop watching.', points: ['what it is about', 'who is in it', 'your favorite part'], explain: 'why they should watch it' },
+  { topic: 'Explain to a patient how to take a medicine you know well.', points: ['what it is for', 'how and when to take it', 'what to watch out for'], explain: 'when they should call a doctor' },
+  { topic: 'Tell a friend about something you bought and regretted.', points: ['what it was', 'why you bought it', 'what was wrong with it'], explain: 'what you did about it' },
 ]
 
 // 4/3/2 fluency topics: familiar content, so attention goes to speed and flow, not to ideas.
@@ -25,6 +47,17 @@ export const FLUENCY_TOPICS: { fa: string; en: string }[] = [
   { fa: 'برنامه‌هایت برای پنج سال آینده', en: 'Talk about your plans for the next five years.' },
   { fa: 'یک فیلم یا سریال که دوست داری', en: 'Describe a film or series you like and why.' },
   { fa: 'سیستم سلامت ایران', en: 'Describe how people get medicine and healthcare in Iran.' },
+]
+
+export const IELTS_FLUENCY: typeof FLUENCY_TOPICS = [
+  { fa: 'فناوری و زندگی ما', en: 'How has technology changed the way people communicate?' },
+  { fa: 'زندگی در شهر یا روستا', en: 'What are the advantages and disadvantages of living in a big city?' },
+  { fa: 'آموزش آنلاین', en: 'Can online learning replace traditional classrooms? Explain your view.' },
+  { fa: 'محیط زیست', en: 'What can governments and individuals do to protect the environment?' },
+  { fa: 'سلامت جامعه', en: 'Why are people less active today, and what can be done about it?' },
+  { fa: 'معلمی که رویت اثر گذاشت', en: 'Describe a teacher who influenced you and explain why.' },
+  { fa: 'گردشگری', en: 'How does tourism affect local people and local culture?' },
+  { fa: 'پول و خوشبختی', en: 'To what extent does money make people happy?' },
 ]
 
 export const ROUND_SETS = {

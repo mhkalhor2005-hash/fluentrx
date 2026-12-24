@@ -15,6 +15,7 @@
   --color-ink-600: #27325a;
   --color-mint: #34d399;
   --color-mint-soft: #6ee7b7;
+  --color-ok: #34d399;
   --color-violet: #a78bfa;
   --color-coral: #fb7185;
   --color-amber: #fbbf24;
@@ -22,6 +23,12 @@
 }
 
 :root { color-scheme: dark; }
+/* The IELTS track has its own colour, so it is always clear which side of the app is open. --color-ok stays green on both. */
+:root[data-track="ielts"] {
+  --color-mint: #60a5fa;
+  --color-mint-soft: #93c5fd;
+  --color-violet: #c4b5fd;
+}
 html, body, #root { height: 100%; }
 body {
   margin: 0;

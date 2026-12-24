@@ -1,6 +1,8 @@
-import { RULES, type Pair, type Rule } from '../data/grammar'
+import { rulesFor, type Pair, type Rule } from '../data/grammar'
 import { chat, parseJson } from './ai'
 import { errorWeight } from './memory'
+import { trackNow } from './store'
+import { trackOf } from './track'
 import type { AppState, BetItem } from './types'
 
 const shuffle = <T,>(xs: T[]) => {
@@ -45,20 +47,20 @@ export interface LeoTask { key: string; cat: string; ruleFa: string; whyEn: stri
 
 /** Five mistakes for one lesson: up to two are the learner's own (only when AI can judge them), the rest from the bank. */
 export function leoLesson(s: AppState, ai: boolean, n = 5): LeoTask[] {
-  const own: LeoTask[] = !ai ? [] : shuffle(s.cards.filter(c => c.kind === 'error' && !c.source.startsWith('drill:'))).flatMap(c => {
+  const own: LeoTask[] = !ai ? [] : shuffle(s.cards.filter(c => trackOf(c) === trackNow(s) && c.kind === 'error' && !c.source.startsWith('drill:'))).flatMap(c => {
     const [ruleFa, wrong] = c.back.split('\n✗ ').map(x => x?.trim())
     const right = c.front.trim()
     const words = right.split(/\s+/).length
     if (!wrong || words < 3 || words > 16 || normalize(wrong) === normalize(right)) return []
     return [{ key: c.id, cat: 'own', ruleFa, whyEn: '', pairs: [{ wrong, right, fix: right }], cardId: c.id }]
   }).slice(0, 2)
-  const bank = personalOrder(s, RULES).slice(0, n - own.length).map(r => ({ key: r.id, cat: r.cat, ruleFa: r.ruleFa, whyEn: r.whyEn, pairs: shuffle(r.pairs) }))
+  const bank = personalOrder(s, rulesFor(trackNow(s))).slice(0, n - own.length).map(r => ({ key: r.id, cat: r.cat, ruleFa: r.ruleFa, whyEn: r.whyEn, pairs: shuffle(r.pairs) }))
   return shuffle([...own, ...bank])
 }
 
 /** Three reasons to choose from when there is no AI to judge a spoken explanation. */
 export const whyOptions = (t: LeoTask) =>
-  shuffle([t.ruleFa, ...shuffle(RULES.filter(r => r.cat !== t.cat && r.ruleFa !== t.ruleFa)).slice(0, 2).map(r => r.ruleFa)])
+  shuffle([t.ruleFa, ...shuffle(rulesFor(trackNow()).filter(r => r.cat !== t.cat && r.ruleFa !== t.ruleFa)).slice(0, 2).map(r => r.ruleFa)])
 
 export interface Verdict { fixed: boolean; explained: boolean; leo: string }
 
@@ -102,6 +104,7 @@ const DAY = 864e5
 export function betRound(s: AppState, n = 10): BetQ[] {
   const items = s.bets?.items ?? {}
   const now = Date.now()
+  const RULES = rulesFor(trackNow(s))
   const seen = RULES.filter(r => items[r.id]).sort((a, b) => +new Date(items[a.id].due) - +new Date(items[b.id].due))
   const due = seen.filter(r => +new Date(items[r.id].due) <= now)
   const fresh = personalOrder(s, RULES.filter(r => !items[r.id]))

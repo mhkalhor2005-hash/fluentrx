@@ -86,9 +86,9 @@ export const bandFromLevelNum = (n: number) => {
 const corrected = (hit: number, chance: number) => chance >= 1 ? 0 : Math.max(0, Math.min(1, (hit - chance) / (1 - chance)))
 
 /** LexTALE-style percentage (mean of % words accepted and % non-words rejected), shown to the learner. */
-export const vocabPctOf = (answers: boolean[]) => {
+export const vocabPctOf = (answers: boolean[], bank = VOCAB) => {
   const pct = (real: boolean) => {
-    const idx = VOCAB.map((v, i) => (v.real === real ? i : -1)).filter(i => i >= 0)
+    const idx = bank.map((v, i) => (v.real === real ? i : -1)).filter(i => i >= 0)
     return idx.filter(i => answers[i]).length / idx.length
   }
   return Math.round(((pct(true) + pct(false)) / 2) * 100)
@@ -101,11 +101,11 @@ export const vocabPctOf = (answers: boolean[]) => {
  * capped at 5.5, because a vocabulary test cannot show C2 use. The plain LexTALE % is not used for the level:
  * with this item set it is too easy (rejecting the made-up words alone gives 50%).
  */
-export const vocabLevel = (answers: boolean[]): number => {
-  const fakes = VOCAB.map((v, i) => (!v.real ? i : -1)).filter(i => i >= 0)
+export const vocabLevel = (answers: boolean[], bank = VOCAB): number => {
+  const fakes = bank.map((v, i) => (!v.real ? i : -1)).filter(i => i >= 0)
   const fa = fakes.filter(i => !answers[i]).length / fakes.length // "yes" to a fake word is a wrong answer
   const known = (band: number) => {
-    const idx = VOCAB.map((v, i) => (v.real && v.band === band ? i : -1)).filter(i => i >= 0)
+    const idx = bank.map((v, i) => (v.real && v.band === band ? i : -1)).filter(i => i >= 0)
     return corrected(idx.filter(i => answers[i]).length / idx.length, fa)
   }
   return Math.min(5.5, 1.5 + known(1) + 1.5 * known(2) + known(3) + 0.5 * known(4))
@@ -125,6 +125,6 @@ const leveledScore = <T extends { level: Level }>(items: T[], answers: boolean[]
   return lvl
 }
 
-export const grammarLevel = (answers: boolean[]): number => leveledScore(GRAMMAR, answers)
+export const grammarLevel = (answers: boolean[], items = GRAMMAR): number => leveledScore(items, answers)
 
-export const listeningLevel = (answers: boolean[]): number => leveledScore(LISTENING, answers)
+export const listeningLevel = (answers: boolean[], items = LISTENING): number => leveledScore(items, answers)

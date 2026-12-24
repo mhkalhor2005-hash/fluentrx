@@ -21,7 +21,7 @@ export const PAIRS: PairSet[] = [
   },
 ]
 
-export interface StressWord { word: string; syl: string[]; stress: number; fa: string }
+export interface StressWord { word: string; syl: string[]; stress: number; fa: string; track?: 'ielts' }
 
 // American pronunciation; primary stress index into syl.
 export const STRESS: StressWord[] = [
@@ -43,8 +43,22 @@ export const STRESS: StressWord[] = [
   { word: 'adherence', syl: ['ad', 'her', 'ence'], stress: 1, fa: 'پایبندی به درمان' },
   { word: 'dosage', syl: ['do', 'sage'], stress: 0, fa: 'مقدار مصرف' },
   { word: 'chemistry', syl: ['chem', 'is', 'try'], stress: 0, fa: 'شیمی' },
-  { word: 'development', syl: ['de', 'vel', 'op', 'ment'], stress: 1, fa: 'توسعه' },
-  { word: 'economy', syl: ['e', 'con', 'o', 'my'], stress: 1, fa: 'اقتصاد' },
+  { word: 'development', syl: ['de', 'vel', 'op', 'ment'], stress: 1, fa: 'توسعه', track: 'ielts' },
+  { word: 'economy', syl: ['e', 'con', 'o', 'my'], stress: 1, fa: 'اقتصاد', track: 'ielts' },
+  { word: 'environment', syl: ['en', 'vi', 'ron', 'ment'], stress: 1, fa: 'محیط زیست', track: 'ielts' },
+  { word: 'environmental', syl: ['en', 'vi', 'ron', 'men', 'tal'], stress: 3, fa: 'زیست‌محیطی', track: 'ielts' },
+  { word: 'technology', syl: ['tech', 'nol', 'o', 'gy'], stress: 1, fa: 'فناوری', track: 'ielts' },
+  { word: 'technological', syl: ['tech', 'no', 'log', 'i', 'cal'], stress: 2, fa: 'فناورانه', track: 'ielts' },
+  { word: 'economic', syl: ['e', 'co', 'nom', 'ic'], stress: 2, fa: 'اقتصادی', track: 'ielts' },
+  { word: 'photograph', syl: ['pho', 'to', 'graph'], stress: 0, fa: 'عکس', track: 'ielts' },
+  { word: 'photography', syl: ['pho', 'tog', 'ra', 'phy'], stress: 1, fa: 'عکاسی', track: 'ielts' },
+  { word: 'education', syl: ['ed', 'u', 'ca', 'tion'], stress: 2, fa: 'آموزش', track: 'ielts' },
+  { word: 'necessary', syl: ['nec', 'es', 'sar', 'y'], stress: 0, fa: 'لازم', track: 'ielts' },
+  { word: 'advantage', syl: ['ad', 'van', 'tage'], stress: 1, fa: 'مزیت', track: 'ielts' },
+  { word: 'advantageous', syl: ['ad', 'van', 'ta', 'geous'], stress: 2, fa: 'سودمند', track: 'ielts' },
+  { word: 'alternative', syl: ['al', 'ter', 'na', 'tive'], stress: 1, fa: 'جایگزین', track: 'ielts' },
+  { word: 'significant', syl: ['sig', 'nif', 'i', 'cant'], stress: 1, fa: 'قابل توجه', track: 'ielts' },
+  { word: 'responsibility', syl: ['re', 'spon', 'si', 'bil', 'i', 'ty'], stress: 3, fa: 'مسئولیت', track: 'ielts' },
 ]
 
 export const CLUSTERS: { word: string; tipFa: string }[] = [
@@ -68,12 +82,22 @@ export const SHADOW: ShadowLine[] = [
   { text: 'To be honest, I find it quite challenging, but really rewarding.', fa: 'راستش سخت است، ولی واقعاً ارزشش را دارد.', tag: 'ielts' },
   { text: "That's an interesting question. Let me think about it for a second.", fa: 'سؤال جالبی است. بگذار یک لحظه فکر کنم.', tag: 'ielts' },
   { text: 'On the one hand it saves time; on the other hand, it can be expensive.', fa: 'از یک طرف وقت را صرفه‌جویی می‌کند، از طرف دیگر می‌تواند گران باشد.', tag: 'ielts' },
+  { text: 'I would argue that the benefits far outweigh the drawbacks.', fa: 'به نظر من فایده‌ها خیلی بیشتر از ضررهاست.', tag: 'ielts' },
+  { text: 'It largely depends on how well the policy is put into practice.', fa: 'بیشتر به این بستگی دارد که سیاست چقدر خوب اجرا شود.', tag: 'ielts' },
+  { text: "If I had to choose, I'd probably go for something more challenging.", fa: 'اگر مجبور به انتخاب بودم، احتمالاً چیز سخت‌تری را انتخاب می‌کردم.', tag: 'ielts' },
+  { text: "The place I'd like to talk about is a small town where I spent most of my childhood.", fa: 'جایی که می‌خواهم درباره‌اش حرف بزنم شهر کوچکی است که بیشتر کودکی‌ام آنجا گذشت.', tag: 'ielts' },
+  { text: 'Younger people tend to be more open to change than previous generations were.', fa: 'جوان‌ترها معمولاً بیشتر از نسل‌های قبل پذیرای تغییرند.', tag: 'ielts' },
+  { text: 'Had it not been for my teacher, I would never have chosen this subject.', fa: 'اگر معلمم نبود، هرگز این رشته را انتخاب نمی‌کردم.', tag: 'ielts' },
   { text: 'Take one tablet twice a day, with food.', fa: 'روزی دو بار یک قرص، همراه غذا.', tag: 'pharmacy' },
   { text: 'This medicine might make you feel a bit drowsy, so avoid driving.', fa: 'این دارو ممکن است کمی خواب‌آلودت کند، پس رانندگی نکن.', tag: 'pharmacy' },
   { text: 'Do you have any allergies, or are you taking any other medications?', fa: 'حساسیت داری یا داروی دیگری مصرف می‌کنی؟', tag: 'pharmacy' },
   { text: "Please finish the whole course, even if you're feeling better.", fa: 'لطفاً دوره را کامل کن، حتی اگر حالت بهتر شد.', tag: 'pharmacy' },
   { text: 'If the symptoms get worse, please see your doctor straight away.', fa: 'اگر علائم بدتر شد، فوراً به پزشکت مراجعه کن.', tag: 'pharmacy' },
   { text: "I'm calling about a possible interaction between two of the patient's drugs.", fa: 'درباره تداخل احتمالی بین دو داروی بیمار تماس می‌گیرم.', tag: 'pharmacy' },
+  { text: 'Can I get a medium iced coffee with oat milk, please?', fa: 'یک قهوهٔ سرد متوسط با شیر جو می‌خواهم، لطفاً.', tag: 'daily' },
+  { text: "Hey, sorry I'm late. Traffic was a nightmare.", fa: 'سلام، ببخشید دیر کردم. ترافیک وحشتناک بود.', tag: 'daily' },
+  { text: "Do you want to grab a bite after work?", fa: 'بعد از کار برویم چیزی بخوریم؟', tag: 'daily' },
+  { text: "Let me check with my roommate and get back to you.", fa: 'بگذار با هم‌خانه‌ام چک کنم و خبرت می‌کنم.', tag: 'daily' },
   { text: "What I'm trying to say is that it depends on the situation.", fa: 'منظورم این است که به شرایط بستگی دارد.', tag: 'daily' },
   { text: "I've been meaning to ask you about that for a while.", fa: 'مدتی است می‌خواستم این را از تو بپرسم.', tag: 'daily' },
   { text: 'It was a lot harder than I thought it would be.', fa: 'خیلی سخت‌تر از چیزی بود که فکر می‌کردم.', tag: 'daily' },

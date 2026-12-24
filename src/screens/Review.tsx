@@ -2,15 +2,18 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, IconBtn, Page, Pill, SpeakerIcon, faNum, Sheet, toast } from '../components/ui'
 import { addCard, dueCards, previewIntervals, review, Rating } from '../lib/srs'
-import { bumpDay, useApp } from '../lib/store'
+import { bumpDay, trackNow, useApp } from '../lib/store'
+import { trackOf } from '../lib/track'
 import { speak } from '../lib/speech'
 import type { CardKind } from '../lib/types'
 
-const KIND_FA: Record<CardKind, string> = { vocab: 'واژه', error: 'خطای خودت', phrase: 'عبارت', pron: 'تلفظ' }
-const KIND_TONE: Record<CardKind, 'mint' | 'coral' | 'violet' | 'sky'> = { vocab: 'mint', error: 'coral', phrase: 'violet', pron: 'sky' }
+const KIND_FA: Record<CardKind, string> = { vocab: 'واژه', error: 'خطای خودت', phrase: 'عبارت', pron: 'تلفظ', grammar: 'گرامر' }
+const KIND_TONE: Record<CardKind, 'mint' | 'coral' | 'violet' | 'sky' | 'amber'> = { vocab: 'mint', error: 'coral', phrase: 'violet', pron: 'sky', grammar: 'amber' }
 
 export default function Review() {
-  const cards = useApp(s => s.cards)
+  const all = useApp(s => s.cards)
+  const track = useApp(trackNow)
+  const cards = useMemo(() => all.filter(c => trackOf(c) === track), [all, track])
   // Re-check every 20 s: a card marked "یادم نبود" comes back a few minutes later, and should show up without leaving the tab.
   const [tick, setTick] = useState(0)
   useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 20000); return () => clearInterval(id) }, [])
@@ -19,6 +22,10 @@ export default function Review() {
   const [done, setDone] = useState(0)
   const [adding, setAdding] = useState(false)
   const c = due[0]
+  // A grammar card is a sentence with a gap; read it aloud whole only once the answer is showing.
+  const [ans, why] = c?.kind === 'grammar' ? [c.back.split('\n')[0], c.back.split('\n').slice(1).join('\n')] : ['', '']
+  const full = c?.kind === 'grammar' ? c.front.replace('___', ans) : c?.front ?? ''
+  const said = c?.kind === 'grammar' && !flipped ? c.front.replace('___', ', blank, ') : full
   const iv = c ? previewIntervals(c) : null
   const t0 = useMemo(() => Date.now(), [c?.id]) // eslint-disable-line
 
@@ -55,18 +62,18 @@ export default function Review() {
                 onClick={() => setFlipped(true)}
                 className="glass relative min-h-[300px] cursor-pointer rounded-[32px] p-6">
                 <div className="absolute top-4 left-4">
-                  <IconBtn label="شنیدن" onClick={() => speak(c.front)}><SpeakerIcon className="h-5 w-5" /></IconBtn>
+                  <IconBtn label="شنیدن" onClick={e => { e?.stopPropagation(); void speak(said) }}><SpeakerIcon className="h-5 w-5" /></IconBtn>
                 </div>
                 {!flipped ? (
                   <div className="flex min-h-[250px] flex-col items-center justify-center text-center">
-                    <p className="text-sm text-slate-400">{c.kind === 'error' ? 'شکل درست را بلند بگو، بعد برگردان' : 'معنی و تلفظ را به خاطر بیاور، بلند بگو'}</p>
+                    <p className="text-sm text-slate-400">{c.kind === 'error' ? 'شکل درست را بلند بگو، بعد برگردان' : c.kind === 'grammar' ? 'جای خالی را بلند پر کن، بعد برگردان' : 'معنی و تلفظ را به خاطر بیاور، بلند بگو'}</p>
                     <p dir="ltr" className="en mt-5 text-3xl font-bold leading-snug">{c.kind === 'error' ? c.back.split('\n✗ ')[1] ?? c.front : c.front}</p>
                     {c.kind === 'error' && <p className="mt-3 text-sm text-coral">این جمله غلط است. درستش چیست؟</p>}
                   </div>
                 ) : (
                   <div className="flex min-h-[250px] flex-col items-center justify-center text-center">
-                    <p dir="ltr" className="en text-2xl font-bold text-mint">{c.front}</p>
-                    <p className="mt-4 whitespace-pre-line text-lg leading-8">{c.kind === 'error' ? c.back.split('\n✗ ')[0] : c.back}</p>
+                    <p dir="ltr" className="en text-2xl font-bold text-mint">{full}</p>
+                    <p className="mt-4 whitespace-pre-line text-lg leading-8">{c.kind === 'error' ? c.back.split('\n✗ ')[0] : c.kind === 'grammar' ? why : c.back}</p>
                     {c.example && <p dir="ltr" className="en mt-4 text-sm italic text-slate-300">{c.example}</p>}
                   </div>
                 )}

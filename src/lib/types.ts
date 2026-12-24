@@ -1,7 +1,11 @@
 import type { Card as FsrsCard } from 'ts-fsrs'
+import type { ReadingText, WritingTask } from '../data/study/types'
 
 export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
 export const LEVELS: Level[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+
+/** The two separate paths through the app: IELTS preparation, or everyday American English plus pharmacy. */
+export type Track = 'ielts' | 'daily'
 
 export interface Profile {
   name: string
@@ -17,6 +21,7 @@ export interface Placement {
   vocabPct: number
   grammarPct: number
   listeningPct: number
+  readingPct?: number
   speaking?: { cefr: Level; band: number; fc: number; lr: number; gra: number; p: number; notesFa: string; byAi: boolean }
 }
 
@@ -54,7 +59,7 @@ export interface LiveFeedback {
   natural: { said: string; natural: string; noteFa: string }[]
 }
 
-export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron'
+export type CardKind = 'vocab' | 'error' | 'phrase' | 'pron' | 'grammar'
 
 export interface StoredCard {
   id: string
@@ -63,6 +68,8 @@ export interface StoredCard {
   back: string
   example?: string
   source: string
+  /** Missing on cards made before the app had two tracks: see trackOf() */
+  track?: Track
   createdAt: string
   fsrs: FsrsCard
 }
@@ -105,12 +112,17 @@ export interface SessionLog {
   cue?: string
 }
 
-export interface DayStat {
+export interface DayCounts {
   minutes: number
   reviews: number
   talkTurns: number
   pronTries: number
+}
+
+export interface DayStat extends DayCounts {
   nightQuiz?: { right: number; total: number }
+  /** The same numbers per track; the totals above keep the streak shared */
+  by?: Partial<Record<Track, DayCounts & { nightQuiz?: { right: number; total: number } }>>
 }
 
 /** A timed long-turn speaking sample, repeated weekly so progress is visible. */
@@ -127,9 +139,12 @@ export interface Checkpoint {
   gra?: number
   p?: number
   notesFa?: string
+  /** Missing on checkpoints from before the split: those all used IELTS cue cards */
+  track?: Track
 }
 
 export interface FluencyLog {
+  track?: Track
   date: string
   topic: string
   rounds: { seconds: number; words: number; wpm: number }[]
@@ -138,10 +153,46 @@ export interface FluencyLog {
 /** One grammar rule in the betting drill: when it comes back, which of its two sentences was shown, and whether it was missed. */
 export interface BetItem { due: string; pair: 0 | 1; missed: boolean }
 
+/** One finished reading or listening set */
+export interface TestLog { id: string; skill: 'reading' | 'listening'; track: Track; date: string; right: number; total: number; band?: number; exam: boolean }
+
+export interface WritingFeedback {
+  /** IELTS only: overall and per-criterion bands */
+  band?: number
+  ta?: number
+  cc?: number
+  lr?: number
+  gra?: number
+  summaryFa: string
+  /** What to fix first, per criterion (IELTS) or per quality (everyday) */
+  points: { labelFa: string; good: string; fix: string }[]
+  errors: { wrong: string; right: string; category: string; explainFa: string }[]
+  /** One paragraph of the learner's own text, rewritten one step better */
+  better?: { from: string; to: string; whyFa: string }
+}
+export interface EssayLog { id: string; task: string; track: Track; date: string; words: number; text: string; fb?: WritingFeedback }
+
+export interface StudyState {
+  /** Grammar lesson id -> best share of correct answers (0-1) and when it was last practised */
+  lessons: Record<string, { best: number; date: string }>
+  tests: TestLog[]
+  essays: EssayLog[]
+  drafts: Record<string, string>
+  /** Reading texts the AI wrote on this device */
+  texts: ReadingText[]
+  /** Writing topics the AI made on this device */
+  topics?: WritingTask[]
+}
+
 export interface AppState {
   version: 1
   profile?: Profile
+  /** Chosen on the first screen; missing for people who used the app before the split, until they choose */
+  track?: Track
   placement?: Placement
+  /** The separate IELTS level test */
+  ieltsPlacement?: Placement
+  study?: StudyState
   settings: Settings
   cards: StoredCard[]
   errors: Record<string, ErrorStat>
