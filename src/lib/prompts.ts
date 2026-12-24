@@ -1,23 +1,29 @@
 import type { AppState, LiveFeedback, SessionReport } from './types'
 import type { Mode } from '../data/tutor'
-import { ERROR_CATEGORIES } from '../data/tutor'
+import { ERROR_CATEGORIES, isExam } from '../data/tutor'
 import type { ChatMsg } from './ai'
 import { memoryLines } from './memory'
+import { modeTrack, placementOf } from './track'
 
 export function tutorSystem(s: AppState, mode: Mode): string {
   return tutorLines(s, mode).join('\n')
 }
 
 function tutorLines(s: AppState, mode: Mode): string[] {
-  const level = s.placement?.cefr ?? 'B1'
+  const track = modeTrack(mode.id)
+  const level = placementOf(s, track)?.cefr ?? 'B1'
+  const aim = track === 'ielts'
+    ? `is preparing for IELTS Academic and wants band ${s.profile?.goalBand ?? 7}`
+    : 'wants to live and work in the United States and to sound natural and confident in everyday American life and at the pharmacy counter'
   const focus = s.weeklyFocus ? `This week's grammar focus: ${s.weeklyFocus.category}. Gently create chances to use it.` : ''
   const name = s.profile?.name || 'the learner'
-  const examiner = mode.group === 'ielts'
+  const examiner = isExam(mode)
   return [
-    `You are Emma, a warm, sharp American English tutor inside the FluentRx app. You are talking by voice with ${name}, a 4th-year pharmacy student in Tehran who wants IELTS band ${s.profile?.goalBand ?? 7} and confident speaking. Current level: about ${level}.`,
+    `You are Emma, a warm, sharp American English tutor inside the FluentRx app. You are talking by voice with ${name}, a 4th-year pharmacy student in Tehran who ${aim}. Current level: about ${level}.`,
     `Scenario: ${mode.brief}`,
     ...memoryLines(s, examiner),
     focus,
+    track === 'daily' ? 'Use the English people really speak in the US today: contractions, common phrasal verbs and everyday chunks, not textbook or exam language. Never mention IELTS or band scores.' : '',
     'Speaking rules:',
     '- Reply in natural spoken American English, 1-3 short sentences (max ~45 words), then usually one question. The learner should talk far more than you.',
     `- Match their level (${level}) but use slightly richer language than they do, so they hear good models.`,
@@ -34,7 +40,7 @@ function tutorLines(s: AppState, mode: Mode): string[] {
 export function liveTutorSystem(s: AppState, mode: Mode, coach = false): string {
   // Filter whole rules, not lines: the written-correction rule spans several lines, and its "✎" format must never reach a voice session.
   const base = tutorLines(s, mode).filter(l => !l.startsWith('- Corrections:') && !l.startsWith('- No lists'))
-  const examiner = mode.group === 'ielts'
+  const examiner = isExam(mode)
   return [
     ...base,
     ...(coach ? COACH_RULES : [
@@ -134,6 +140,7 @@ export const feedbackEmpty = (f: LiveFeedback) => !f.grammar.length && !f.pronun
  * when it is there, errors are taken from it, because the conversation transcript may have been cleaned up.
  */
 export function reportMessages(s: AppState, mode: Mode, transcript: { role: string; content: string; typed?: boolean }[], live = false, verbatim = ''): ChatMsg[] {
+  const daily = modeTrack(mode.id) === 'daily'
   const cats = Object.keys(ERROR_CATEGORIES).join(', ')
   const lines = transcript.map(t => `${t.role === 'user' ? (t.typed ? 'LEARNER (typed)' : 'LEARNER') : 'TUTOR'}: ${t.content}`).join('\n')
   return [
@@ -152,7 +159,7 @@ export function reportMessages(s: AppState, mode: Mode, transcript: { role: stri
  "learnerFacts": up to 3 NEW facts the learner said about themselves that a private tutor would remember (studies, work, plans, exams, people, interests, opinions, upcoming events), each a short English sentence in third person like "Has a pharmacology exam next week."; skip anything already in the known list below and anything sensitive (health conditions, money, family problems); [] if none
 }
 The learner's first language is Persian. Check carefully for typical Persian-speaker errors, but list one only if it is really in the transcript: he/she or his/her mix-ups (category pronouns), missing or extra articles, missing third-person -s, wrong prepositions (e.g. "married with"), statement word order in questions, tense shifts in stories, and word-for-word translations.
-Only list errors that are unambiguously wrong in standard American English; if a form is acceptable or you are not sure, leave it out. Every "right" must be natural, correct American English, and every explanation must be a real, standard rule. Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.${verbatim ? `
+Only list errors that are unambiguously wrong in standard American English; if a form is acceptable or you are not sure, leave it out. Every "right" must be natural, correct American English, and every explanation must be a real, standard rule. ${daily ? 'This is EVERYDAY speaking practice for life and pharmacy work in the US, not exam practice: in "summaryFa", "nextFocusFa" and "nextFocusEn" talk about being clear, natural and polite in that situation and never mention IELTS or bands; "phrases" must be short, common things Americans really say in this situation. The band numbers are only used internally for the level.' : 'This is IELTS preparation: "phrases" should be natural band 7 collocations for this topic, and the summary should name the criterion that costs most marks.'} Be honest and calibrated: short answers with simple language cannot score above band 5. Scenario: ${mode.titleFa}.${verbatim ? `
 You also get VERBATIM LEARNER SPEECH: everything the learner said, in order, transcribed word for word from the recording with their mistakes kept. It is the evidence for errors: every "wrong" must be quoted from it, not from the conversation, and an error in speech counts only if it is there. Turns marked LEARNER (typed) were typed, not spoken: they are not in the recording and are evidence as written. Use the conversation only to understand what they meant. Where the two differ, trust the verbatim text for what the learner actually said, unless a verbatim passage is clearly garbled or is the tutor's voice picked up by the microphone.` : ''}${!verbatim && live ? ' The transcript comes from real-time automatic transcription, which sometimes mishears words or silently fixes small grammar slips: treat garbled learner turns as transcription noise, and do not assume the learner is accurate just because the text looks clean.' : ''}
 Facts already known about the learner: ${(s.memory?.facts ?? []).slice(0, 24).join(' | ') || 'none'}.`,
     },
@@ -191,12 +198,12 @@ export const sanitizeReport = (r: Partial<SessionReport>): SessionReport => ({
 
 const same = (t: string) => t.toLowerCase().replace(/[^a-z0-9' ]/g, '').replace(/\s+/g, ' ').trim()
 
-export function checkpointRatingMessages(cue: string, answer: string, seconds: number): ChatMsg[] {
+export function checkpointRatingMessages(cue: string, answer: string, seconds: number, daily = false): ChatMsg[] {
   const words = answer.split(/\s+/).filter(Boolean).length
   return [
     {
       role: 'system',
-      content: `You are a certified IELTS speaking examiner. Rate this Part 2 long turn (speech-to-text output, ${seconds}s, ${words} words, ${Math.round((words / Math.max(seconds, 1)) * 60)} wpm; ignore punctuation and likely transcription glitches). Use the public IELTS band descriptors. A turn under 60 seconds cannot score above 5.5 for fluency. Return JSON: {"band":number,"fc":number,"lr":number,"gra":number,"p":number,"notesFa":"3 short Persian sentences: one real strength, the one weakness that costs most band points, and one concrete thing to do this week"}. Pronunciation cannot be heard: keep p near the overall. All bands in steps of 0.5. Be strict and calibrated.`,
+      content: `You are a certified IELTS speaking examiner. Rate this Part 2 long turn (speech-to-text output, ${seconds}s, ${words} words, ${Math.round((words / Math.max(seconds, 1)) * 60)} wpm; ignore punctuation and likely transcription glitches). Use the public IELTS band descriptors. A turn under 60 seconds cannot score above 5.5 for fluency. Return JSON: {"band":number,"fc":number,"lr":number,"gra":number,"p":number,"notesFa":"3 short Persian sentences: one real strength, the one weakness that costs most band points, and one concrete thing to do this week"}. Pronunciation cannot be heard: keep p near the overall. All bands in steps of 0.5. Be strict and calibrated.${daily ? ' This is an everyday story told to a friend, neighbor or patient, not an exam: in notesFa talk about how clear, natural and easy to follow it was, name one everyday American phrase that would have fitted, and never mention IELTS or bands.' : ''}`,
     },
     { role: 'user', content: `Cue card: ${cue}\nAnswer: ${answer || '(silence)'}` },
   ]

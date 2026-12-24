@@ -39,6 +39,12 @@ export default defineConfig({
         clientsClaim: true,
         importScripts: ['sw-update.js'],
         globIgnores: ['sw-update.js'],
+        // Listening files are large, so each one is kept only after it has been played once; then it works offline.
+        runtimeCaching: [{
+          urlPattern: /\/audio\/[\w-]+\.mp3$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'listening-audio', expiration: { maxEntries: 40 }, cacheableResponse: { statuses: [200] } },
+        }],
       },
     }),
   ],

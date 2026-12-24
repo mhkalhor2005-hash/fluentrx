@@ -1,4 +1,5 @@
 import { motion, AnimatePresence, type HTMLMotionProps } from 'motion/react'
+import type * as React from 'react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 export const spring = { type: 'spring', stiffness: 380, damping: 30 } as const
@@ -63,8 +64,8 @@ export function Ring({ value, size = 64, stroke = 7, color = 'url(#ringGrad)', c
       <svg width={size} height={size} className="-rotate-90">
         <defs>
           <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#34d399" />
-            <stop offset="1" stopColor="#a78bfa" />
+            <stop offset="0" stopColor="var(--color-mint)" />
+            <stop offset="1" stopColor="var(--color-violet)" />
           </linearGradient>
         </defs>
         <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,.08)" strokeWidth={stroke} fill="none" />
@@ -162,7 +163,7 @@ export const SpeakerIcon = ({ className = '' }: { className?: string }) => (
   </svg>
 )
 
-export function IconBtn({ children, onClick, label, className = '' }: { children: ReactNode; onClick: () => void; label: string; className?: string }) {
+export function IconBtn({ children, onClick, label, className = '' }: { children: ReactNode; onClick: (e?: React.MouseEvent) => void; label: string; className?: string }) {
   return (
     <motion.button whileTap={{ scale: 0.9 }} onClick={onClick} aria-label={label} title={label}
       className={`grid h-11 w-11 place-items-center rounded-2xl border border-white/10 bg-white/6 text-slate-200 ${className}`}>

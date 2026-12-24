@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { NavCtx, type Overlay, type Tab } from './nav'
-import { useApp, setState } from './lib/store'
+import { useApp, setState, trackNow } from './lib/store'
 import { autoFreeze } from './lib/streak'
 import { ToastHost } from './components/ui'
 import Onboarding from './screens/Onboarding'
@@ -23,27 +23,41 @@ import Scenes from './screens/Scenes'
 import Leo from './screens/Leo'
 import Bet from './screens/Bet'
 import WordCam from './screens/WordCam'
+import Learn from './screens/Learn'
+import TrackPicker from './screens/TrackPicker'
+import Reading from './screens/study/Reading'
+import Listening from './screens/study/Listening'
+import Writing from './screens/study/Writing'
+import Grammar from './screens/study/Grammar'
+import Vocab from './screens/study/Vocab'
 
 const TABS: { id: Tab; fa: string; icon: (a: boolean) => React.ReactNode }[] = [
   { id: 'today', fa: 'امروز', icon: a => <path d={a ? 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' : 'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'} /> },
+  { id: 'learn', fa: 'یادگیری', icon: () => <><path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2z" /><path d="M12 6.5v14" /></> },
   { id: 'tutor', fa: 'معلم', icon: () => <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" /></> },
   { id: 'review', fa: 'مرور', icon: () => <><rect x="3" y="6" width="14" height="14" rx="3" /><path d="M7 3h11a3 3 0 0 1 3 3v11" /></> },
-  { id: 'pron', fa: 'تلفظ', icon: () => <><path d="M3 12h2l2-6 3 12 3-9 2 5 2-2h4" /></> },
   { id: 'me', fa: 'من', icon: () => <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></> },
 ]
 
 export default function App() {
   const hasProfile = useApp(s => !!s.profile)
+  const chosen = useApp(s => !!s.track)
+  const track = useApp(trackNow)
   const [tab, setTab] = useState<Tab>('today')
   const [overlay, setOverlay] = useState<Overlay>(null)
 
   useEffect(() => { setState(s => { autoFreeze(s) }) }, [])
+  useEffect(() => { document.documentElement.dataset.track = track }, [track])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [tab, overlay])
+
+  // After a reload the browser keeps the old entry's state, but no screen is open any more.
+  useEffect(() => { if (history.state?.ov) history.replaceState(null, '') }, [])
 
   // Android back button / iOS swipe: close the open screen instead of leaving the app.
   useEffect(() => {
-    // Songs and film scenes have a second level (the player), so one step back can still be inside them.
-    const onPop = () => { const k = history.state?.kind; setOverlay(k === 'songs' || k === 'scenes' ? { kind: k } : null) }
+    // Songs, scenes and the study screens have a second level (a player, a text), so one step back can still be inside them.
+    const deep = ['songs', 'scenes', 'reading', 'listening', 'writing', 'grammar', 'vocab']
+    const onPop = () => { const k = history.state?.kind; setOverlay(deep.includes(k) ? { kind: k } as Overlay : null) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -60,6 +74,8 @@ export default function App() {
       <ToastHost />
       {!hasProfile ? (
         <Onboarding />
+      ) : !chosen ? (
+        <TrackPicker />
       ) : (
         <>
           <AnimatePresence mode="wait">
@@ -73,13 +89,19 @@ export default function App() {
               : overlay?.kind === 'scenes' ? <Scenes key="scenes" />
               : overlay?.kind === 'leo' ? <Leo key="leo" />
               : overlay?.kind === 'bet' ? <Bet key="bet" />
+              : overlay?.kind === 'pron' ? <Pron key="pron" />
+              : overlay?.kind === 'reading' ? <Reading key="reading" id={overlay.id} />
+              : overlay?.kind === 'listening' ? <Listening key="listening" id={overlay.id} />
+              : overlay?.kind === 'writing' ? <Writing key="writing" id={overlay.id} />
+              : overlay?.kind === 'grammar' ? <Grammar key="grammar" id={overlay.id} />
+              : overlay?.kind === 'vocab' ? <Vocab key="vocab" id={overlay.id} />
               : overlay?.kind === 'wordcam' ? <WordCam key="wordcam" />
               : (
-                <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+                <motion.div key={tab + track} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                   {tab === 'today' && <Today />}
+                  {tab === 'learn' && <Learn />}
                   {tab === 'tutor' && <Tutor />}
                   {tab === 'review' && <Review />}
-                  {tab === 'pron' && <Pron />}
                   {tab === 'me' && <Me />}
                 </motion.div>
               )}
@@ -94,7 +116,7 @@ export default function App() {
 function BottomNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 safe-bottom">
-      <div className="glass flex w-full max-w-xl items-center justify-between rounded-[26px] px-2 py-1.5 shadow-2xl">
+      <div className="flex w-full max-w-xl items-center justify-between rounded-[26px] border border-white/10 bg-[#0d1428]/95 px-2 py-1.5 shadow-2xl">
         {TABS.map(t => {
           const a = t.id === tab
           return (

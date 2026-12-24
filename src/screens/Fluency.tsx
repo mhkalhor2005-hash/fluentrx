@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Page, Pill, SpeakerIcon, faNum } from '../components/ui'
-import { FLUENCY_TOPICS, ROUND_SETS } from '../data/practice'
-import { bumpDay, setState, todayKey } from '../lib/store'
+import { FLUENCY_TOPICS, IELTS_FLUENCY, ROUND_SETS } from '../data/practice'
+import { bumpDay, setState, todayKey, trackNow } from '../lib/store'
 import { speak } from '../lib/speech'
 import { countWords, mmss, useCapture } from '../lib/useCapture'
 import { useNav } from '../nav'
@@ -13,6 +13,8 @@ type Round = { seconds: number; words: number; wpm: number; text: string }
 // moves words from "known" to "automatic", which is what years of classes usually never train.
 export default function Fluency() {
   const nav = useNav()
+  const [track] = useState(() => trackNow())
+  const topics = track === 'ielts' ? IELTS_FLUENCY : FLUENCY_TOPICS
   const [setId, setSetId] = useState<keyof typeof ROUND_SETS>('quick')
   const [topic, setTopic] = useState<(typeof FLUENCY_TOPICS)[number] | null>(null)
   const [rounds, setRounds] = useState<Round[]>([])
@@ -27,7 +29,7 @@ export default function Fluency() {
     setRounds(next)
     bumpDay({ minutes: seconds / 60, pronTries: 0 })
     if (next.length === secsPlan.length && topic) {
-      setState(s => { s.fluency.push({ date: todayKey(), topic: topic.en, rounds: next.map(({ seconds, words, wpm }) => ({ seconds, words, wpm })) }) })
+      setState(s => { s.fluency.push({ track, date: todayKey(), topic: topic.en, rounds: next.map(({ seconds, words, wpm }) => ({ seconds, words, wpm })) }) })
     }
   })
 
@@ -51,7 +53,7 @@ export default function Fluency() {
             </div>
             <p className="px-1 pt-1 text-sm font-bold text-slate-400">موضوع را انتخاب کن</p>
             <div className="grid gap-2.5">
-              {FLUENCY_TOPICS.map(t => (
+              {topics.map(t => (
                 <motion.button key={t.en} whileTap={{ scale: 0.98 }} onClick={() => { setTopic(t); setRounds([]) }}
                   className="glass rounded-2xl p-4 text-right">
                   <span className="block font-bold">{t.fa}</span>
@@ -106,7 +108,7 @@ export default function Fluency() {
                 })}
               </div>
               <p className="mt-5 text-lg font-extrabold">{gain > 0 ? `${faNum(gain)}٪ روان‌تر از دور اول 🎉` : 'تمام شد. فردا دوباره، با همین یا موضوع تازه.'}</p>
-              <p className="mt-2 text-sm leading-7 text-slate-400">گوینده‌های بومی در گفتگو حدود ۱۴۰ تا ۱۸۰ کلمه در دقیقه حرف می‌زنند. برای آیلتس ۷، صحبت پیوسته و بی‌مکث مهم‌تر از سرعت خیلی بالاست.</p>
+              <p className="mt-2 text-sm leading-7 text-slate-400">گوینده‌های بومی در گفتگو حدود ۱۴۰ تا ۱۸۰ کلمه در دقیقه حرف می‌زنند. {track === 'ielts' ? 'برای آیلتس ۷، ' : ''}صحبت پیوسته و بی‌مکث مهم‌تر از سرعت خیلی بالاست.</p>
             </Card>
             <Card>
               <p className="mb-2 text-sm font-bold text-slate-400">آخرین دور تو</p>

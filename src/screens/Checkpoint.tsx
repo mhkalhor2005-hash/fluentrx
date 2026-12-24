@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, En, IconBtn, MicOrb, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
-import { CUES } from '../data/practice'
+import { CUES as IELTS_CUES, DAILY_CUES } from '../data/practice'
 import { aiErrorFa, chatReport, hasAi, parseJson } from '../lib/ai'
 import { checkpointRatingMessages } from '../lib/prompts'
-import { bumpDay, getState, setState, todayKey } from '../lib/store'
+import { bumpDay, getState, setState, todayKey, trackNow } from '../lib/store'
+import { cpTrack, levelFromBand } from '../lib/track'
 import { speak } from '../lib/speech'
 import type { Checkpoint as CP } from '../lib/types'
 import { countWords, mmss, useCapture } from '../lib/useCapture'
@@ -16,12 +17,15 @@ const half = (n: unknown) => Math.max(1, Math.min(9, Math.round(Number(n) * 2) /
 // sees evidence of progress (the antidote to "English is not in me").
 export default function Checkpoint() {
   const nav = useNav()
+  const [track] = useState(() => trackNow())
+  const ielts = track === 'ielts'
+  const CUES = ielts ? IELTS_CUES : DAILY_CUES
   const cue = useMemo(() => {
     const used = new Set(getState().checkpoints.map(c => c.cue))
     const fresh = CUES.filter(c => !used.has(c.topic))
     const pool = fresh.length ? fresh : CUES
     return pool[Math.floor(Math.random() * pool.length)]
-  }, [])
+  }, [CUES])
   const cueText = `${cue.topic} You should say: ${cue.points.join(', ')}, and explain ${cue.explain}.`
   const [phase, setPhase] = useState<'intro' | 'prep' | 'speak' | 'scoring' | 'result'>('intro')
   const [prepLeft, setPrepLeft] = useState(60)
@@ -38,10 +42,10 @@ export default function Checkpoint() {
     // Nothing was heard (mic or transcription failed): a 0-word checkpoint would ruin the progress chart, so do not save it.
     if (!words) { toast('صدایی تشخیص داده نشد و چیزی ثبت نشد. میکروفون را چک کن و دوباره امتحان کن.'); setPhase('speak'); return }
     setPhase('scoring')
-    const cp: CP = { date: todayKey(), cue: cue.topic, seconds, words, wpm: Math.round((words / seconds) * 60), transcript: text }
+    const cp: CP = { track, date: todayKey(), cue: cue.topic, seconds, words, wpm: Math.round((words / seconds) * 60), transcript: text }
     if (hasAi() && words > 5) {
       try {
-        const j = parseJson<Record<string, unknown>>(await chatReport(checkpointRatingMessages(cueText, text, seconds), { json: true, temperature: 0.2 }))
+        const j = parseJson<Record<string, unknown>>(await chatReport(checkpointRatingMessages(cueText, text, seconds, !ielts), { json: true, temperature: 0.2 }))
         Object.assign(cp, { band: half(j.band), fc: half(j.fc), lr: half(j.lr), gra: half(j.gra), p: half(j.p), notesFa: String(j.notesFa ?? '') })
       } catch (e) { cp.notesFa = aiErrorFa(e) }
     }
@@ -51,18 +55,18 @@ export default function Checkpoint() {
     setPhase('result')
   })
 
-  const all = getState().checkpoints
+  const all = getState().checkpoints.filter(c => cpTrack(c) === track)
   const prev = res && all.length > 1 ? all[all.length - 2] : undefined
   const first = res && all.length > 1 ? all[0] : undefined
 
   return (
-    <Page title="چک‌پوینت هفتگی" subtitle="آیلتس پارت ۲ · یک دقیقه آماده‌سازی، تا دو دقیقه صحبت"
+    <Page title="چک‌پوینت هفتگی" subtitle={ielts ? 'آیلتس پارت ۲ · یک دقیقه آماده‌سازی، تا دو دقیقه صحبت' : 'یک ماجرای واقعی تعریف کن · تا دو دقیقه'}
       action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => { cap.state === 'idle' && nav.close() }}>بستن</Button>}>
       <AnimatePresence mode="wait">
         {phase === 'intro' && (
           <motion.div key="i" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
             <Card className="text-sm leading-7 text-slate-300">
-              هر هفته همین آزمون کوتاه را می‌دهی، با همان شکل و همان زمان. چون شرایط ثابت است، عددها واقعاً قابل مقایسه‌اند و پیشرفتت را با چشم می‌بینی: تعداد کلمه، سرعت، و نمره تخمینی چهار معیار آیلتس.
+              هر هفته همین آزمون کوتاه را می‌دهی، با همان شکل و همان زمان. چون شرایط ثابت است، عددها واقعاً قابل مقایسه‌اند و پیشرفتت را با چشم می‌بینی: تعداد کلمه، سرعت، {ielts ? 'و نمره تخمینی چهار معیار آیلتس.' : 'و سطح تخمینی صحبتت.'}
               {!hasAi() && <span className="mt-2 block text-amber">بدون کلید هوش مصنوعی فقط سرعت و حجم صحبت سنجیده می‌شود.</span>}
             </Card>
             <Card>
@@ -109,7 +113,7 @@ export default function Checkpoint() {
         {phase === 'scoring' && (
           <motion.div key="sc" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center gap-4 pt-16">
             <motion.div className="h-16 w-16 rounded-full border-4 border-white/10 border-t-mint" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }} />
-            <p className="text-slate-400">در حال ارزیابی با معیارهای آیلتس...</p>
+            <p className="text-slate-400">{ielts ? 'در حال ارزیابی با معیارهای آیلتس...' : 'در حال ارزیابی...'}</p>
           </motion.div>
         )}
 
@@ -117,7 +121,7 @@ export default function Checkpoint() {
           <motion.div key="r" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
             <Card className="flex flex-col items-center py-7 text-center">
               {res.band ? (
-                <Ring value={res.band / 9} size={140} stroke={11}><div><p className="en text-4xl font-extrabold">{res.band}</p><p className="text-xs text-slate-400">باند تخمینی</p></div></Ring>
+                <Ring value={res.band / 9} size={140} stroke={11}><div><p className="en text-4xl font-extrabold">{ielts ? res.band : levelFromBand(res.band)}</p><p className="text-xs text-slate-400">{ielts ? 'باند تخمینی' : 'سطح تخمینی'}</p></div></Ring>
               ) : <p className="text-lg font-bold">ثبت شد</p>}
               <div className="mt-5 grid w-full grid-cols-3 gap-2 text-center">
                 <Stat fa="کلمه" v={res.words} d={prev ? res.words - prev.words : undefined} />
@@ -128,7 +132,7 @@ export default function Checkpoint() {
             {res.band && (
               <Card className="grid grid-cols-4 gap-2 text-center">
                 {([['روانی', res.fc], ['واژگان', res.lr], ['گرامر', res.gra], ['تلفظ*', res.p]] as const).map(([fa, v]) => (
-                  <div key={fa}><p className="en text-xl font-extrabold">{v}</p><p className="text-xs text-slate-400">{fa}</p></div>
+                  <div key={fa}><p className="en text-xl font-extrabold">{ielts || !v ? v : levelFromBand(v)}</p><p className="text-xs text-slate-400">{fa}</p></div>
                 ))}
               </Card>
             )}
@@ -137,8 +141,8 @@ export default function Checkpoint() {
               <Card className="bg-gradient-to-br from-mint/10 to-violet/10">
                 <p className="font-extrabold">از اولین چک‌پوینت تا امروز</p>
                 <p className="mt-2 text-sm leading-7 text-slate-300">
-                  {faNum(first.date.replaceAll('-', '/'))}: {faNum(first.words)} کلمه، {faNum(first.wpm)} کلمه در دقیقه{first.band ? `، باند ${faNum(first.band)}` : ''}
-                  <br />امروز: {faNum(res.words)} کلمه، {faNum(res.wpm)} کلمه در دقیقه{res.band ? `، باند ${faNum(res.band)}` : ''}
+                  {faNum(first.date.replaceAll('-', '/'))}: {faNum(first.words)} کلمه، {faNum(first.wpm)} کلمه در دقیقه{first.band && ielts ? `، باند ${faNum(first.band)}` : ''}
+                  <br />امروز: {faNum(res.words)} کلمه، {faNum(res.wpm)} کلمه در دقیقه{res.band && ielts ? `، باند ${faNum(res.band)}` : ''}
                 </p>
               </Card>
             )}
@@ -146,7 +150,7 @@ export default function Checkpoint() {
               <p className="mb-2 text-sm font-bold text-slate-400">متن صحبت تو</p>
               <p className="en leading-7 text-slate-300">{res.transcript || '—'}</p>
             </Card>
-            <p className="px-1 text-xs leading-6 text-slate-500"><Pill tone="slate">*</Pill> تلفظ از روی متن قابل شنیدن نیست و فقط تخمین است. نمره‌ها تخمینی‌اند، نه رسمی؛ روندشان مهم است. معیارها: <En>IELTS Speaking band descriptors</En>.</p>
+            <p className="px-1 text-xs leading-6 text-slate-500"><Pill tone="slate">*</Pill> تلفظ از روی متن قابل شنیدن نیست و فقط تخمین است. نمره‌ها تخمینی‌اند، نه رسمی؛ روندشان مهم است.{ielts && <> معیارها: <En>IELTS Speaking band descriptors</En>.</>}</p>
             <Button className="w-full" onClick={() => nav.close()}>تمام</Button>
           </motion.div>
         )}

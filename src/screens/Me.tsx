@@ -1,21 +1,28 @@
 import { motion } from 'motion/react'
 import { useRef, useState } from 'react'
 import { Button, Card, En, Page, Pill, Stagger, faNum, item, toast } from '../components/ui'
-import { exportData, importData, resetAll, setState, todayKey, useApp } from '../lib/store'
+import { exportData, importData, resetAll, setState, todayKey, trackNow, useApp } from '../lib/store'
+import { cpTrack, modeTrack, placementOf, trackOf } from '../lib/track'
 import { rankedErrors } from '../lib/memory'
 import { streakInfo } from '../lib/streak'
 import { buildDate, updateNow } from '../lib/update'
 import { useNav } from '../nav'
+import { TrackPill } from './TrackPicker'
 
 export default function Me() {
   const nav = useNav()
   const s = useApp(x => x)
+  const track = trackNow(s)
+  const ielts = track === 'ielts'
+  const placement = placementOf(s, track)
+  const cps = s.checkpoints.filter(c => cpTrack(c) === track)
+  const flu = s.fluency.filter(f => (f.track ?? 'daily') === track)
   const st = streakInfo(s)
   const file = useRef<HTMLInputElement>(null)
   const totalMin = Object.values(s.days).reduce((a, d) => a + d.minutes, 0)
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); const k = todayKey(d); return { k, m: s.days[k]?.minutes ?? 0, wd: d.getDay() } })
   const maxM = Math.max(10, ...days.map(d => d.m))
-  const bands = s.sessions.filter(x => x.report).slice(-12).map(x => x.report!.band)
+  const bands = s.sessions.filter(x => x.report && modeTrack(x.mode) === track).slice(-12).map(x => x.report!.band)
   const errs = rankedErrors(s).slice(0, 6)
   const facts = s.memory?.facts ?? []
   const maxE = Math.max(1, ...errs.map(e => e.count))
@@ -30,14 +37,14 @@ export default function Me() {
   }
 
   return (
-    <Page title={<En>{s.profile?.name || 'Me'}</En>} subtitle={`هدف آیلتس ${faNum(s.profile?.goalBand ?? 7)} · روزی ${faNum(s.profile?.dailyMinutes ?? 25)} دقیقه`}
+    <Page title={<En>{s.profile?.name || 'Me'}</En>} subtitle={`${ielts ? `هدف آیلتس ${faNum(s.profile?.goalBand ?? 7)}` : 'روزمره و داروسازی'} · روزی ${faNum(s.profile?.dailyMinutes ?? 25)} دقیقه`}
       action={<Button variant="soft" className="!px-4 !py-2.5 text-sm" onClick={() => nav.open({ kind: 'settings' })}>تنظیمات</Button>}>
       <Stagger className="space-y-4">
         <motion.div variants={item} className="grid grid-cols-3 gap-3">
           {[
             { v: st.streak, fa: 'روز پشت‌سرهم', icon: '🔥' },
             { v: Math.round(totalMin), fa: 'دقیقه تمرین', icon: '⏱️' },
-            { v: s.cards.length, fa: 'کارت', icon: '🗂️' },
+            { v: s.cards.filter(c => trackOf(c) === track).length, fa: 'کارت', icon: '🗂️' },
           ].map(x => (
             <Card key={x.fa} className="p-4 text-center">
               <p className="text-xl">{x.icon}</p>
@@ -47,20 +54,35 @@ export default function Me() {
           ))}
         </motion.div>
 
-        {(s.checkpoints.length > 0 || s.fluency.length > 0) && (
+        <motion.div variants={item}>
+          <Card className="flex items-center justify-between gap-3">
+            <div><p className="font-extrabold">مسیر</p><p className="mt-1 text-xs leading-5 text-slate-400">سطح، درس‌ها، کارت‌ها و نمره‌های هر مسیر جداست. استریک مشترک است.</p></div>
+            <TrackPill />
+          </Card>
+        </motion.div>
+        {ielts && (
+          <motion.div variants={item}>
+            <Card>
+              <p className="font-extrabold">هدف آیلتس</p>
+              <div className="mt-3 grid grid-cols-5 gap-2">{[6, 6.5, 7, 7.5, 8].map(b => <button key={b} aria-pressed={s.profile?.goalBand === b} onClick={() => setState(x => { if (x.profile) x.profile.goalBand = b })} className={`rounded-xl border py-2.5 font-extrabold ${s.profile?.goalBand === b ? 'border-mint bg-mint/15 text-mint' : 'border-white/10 bg-white/5'}`}>{faNum(b)}</button>)}</div>
+            </Card>
+          </motion.div>
+        )}
+
+        {(cps.length > 0 || flu.length > 0) && (
           <motion.div variants={item}>
             <Card className="bg-gradient-to-br from-mint/10 to-violet/10">
               <p className="font-extrabold">مدرک پیشرفت تو</p>
               <p className="mt-1 text-xs leading-5 text-slate-400">عددهای واقعی از صحبت خودت، نه حس و حال.</p>
-              {s.checkpoints.length > 0 && (
+              {cps.length > 0 && (
                 <div className="mt-4">
-                  <p className="mb-2 text-sm text-slate-400">چک‌پوینت‌ها (کلمه در دقیقه{s.checkpoints.some(c => c.band) ? ' · باند' : ''})</p>
+                  <p className="mb-2 text-sm text-slate-400">چک‌پوینت‌ها (کلمه در دقیقه{ielts && cps.some(c => c.band) ? ' · باند' : ''})</p>
                   <div className="flex h-28 items-end gap-2" dir="ltr">
-                    {s.checkpoints.slice(-8).map((c, i, arr) => {
+                    {cps.slice(-8).map((c, i, arr) => {
                       const max = Math.max(...arr.map(x => x.wpm), 60)
                       return (
                         <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                          <span className="text-[10px] font-bold">{faNum(c.wpm)}{c.band ? `·${faNum(c.band)}` : ''}</span>
+                          <span className="text-[10px] font-bold">{faNum(c.wpm)}{ielts && c.band ? `·${faNum(c.band)}` : ''}</span>
                           <motion.div className="w-full rounded-t-lg bg-gradient-to-t from-mint to-violet" initial={{ height: 0 }} animate={{ height: `${(c.wpm / max) * 80}px` }} transition={{ delay: i * 0.05 }} />
                           <span className="text-[9px] text-slate-500">{faNum(c.date.slice(5).replace('-', '/'))}</span>
                         </div>
@@ -69,9 +91,9 @@ export default function Me() {
                   </div>
                 </div>
               )}
-              {s.fluency.length > 0 && (
+              {flu.length > 0 && (
                 <p className="mt-4 text-sm leading-7 text-slate-300">
-                  تمرین روانی: {faNum(s.fluency.length)} بار · بهترین سرعت {faNum(Math.max(...s.fluency.flatMap(f => f.rounds.map(r => r.wpm))))} کلمه در دقیقه
+                  تمرین روانی: {faNum(flu.length)} بار · بهترین سرعت {faNum(Math.max(...flu.flatMap(f => f.rounds.map(r => r.wpm))))} کلمه در دقیقه
                 </p>
               )}
             </Card>
@@ -98,14 +120,14 @@ export default function Me() {
           <Card>
             <div className="flex items-center justify-between">
               <p className="font-extrabold">سطح</p>
-              {s.placement && <Pill tone="violet"><En>{s.placement.cefr}</En> · آیلتس {faNum(s.placement.ielts)}</Pill>}
+              {placement && <Pill tone="violet">{ielts ? <>باند {faNum(placement.ielts)}</> : <>سطح <En>{placement.cefr}</En></>}</Pill>}
             </div>
-            {bands.length >= 2 ? (
+            {ielts && bands.length >= 2 ? (
               <Spark values={bands} goal={s.profile?.goalBand ?? 7} />
             ) : (
-              <p className="mt-2 text-sm leading-7 text-slate-400">بعد از چند جلسه با معلم، نمودار باند اسپیکینگ اینجا می‌آید.</p>
+              <p className="mt-2 text-sm leading-7 text-slate-400">{ielts ? 'بعد از چند جلسه با معلم، نمودار باند اسپیکینگ اینجا می‌آید.' : 'این سطح از تست روزمره است و با مسیر آیلتس فرق دارد.'}</p>
             )}
-            <Button variant="soft" className="mt-4 w-full" onClick={() => nav.open({ kind: 'placement' })}>{s.placement ? 'تکرار تست تعیین سطح' : 'تست تعیین سطح'}</Button>
+            <Button variant="soft" className="mt-4 w-full" onClick={() => nav.open({ kind: 'placement' })}>{(ielts ? s.ieltsPlacement : s.placement) ? 'تکرار تست تعیین سطح' : ielts ? 'تست تعیین سطح آیلتس' : 'تست تعیین سطح'}</Button>
           </Card>
         </motion.div>
 
@@ -191,8 +213,8 @@ function Spark({ values, goal }: { values: number[]; goal: number }) {
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full" direction="ltr">
       <line x1="0" x2={W} y1={y(goal)} y2={y(goal)} stroke="#a78bfa" strokeDasharray="4 4" strokeOpacity=".6" />
       <text x={W - 4} y={y(goal) - 4} textAnchor="end" fontSize="10" fill="#a78bfa">goal {goal}</text>
-      <motion.path d={d} fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
-      {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="#34d399" />)}
+      <motion.path d={d} fill="none" stroke="var(--color-mint)" strokeWidth="2.5" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1 }} />
+      {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--color-mint)" />)}
       <text x={x(values.length - 1)} y={y(values.at(-1)!) - 8} textAnchor="end" fontSize="11" fill="#e7ecf7">{values.at(-1)}</text>
     </svg>
   )

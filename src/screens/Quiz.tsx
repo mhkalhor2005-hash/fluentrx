@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Card, IconBtn, MicIcon, Page, Pill, Ring, SpeakerIcon, faNum, toast } from '../components/ui'
-import { getState, setState, todayKey } from '../lib/store'
+import { bumpDay, getState, todayKey, trackNow } from '../lib/store'
+import { trackOf } from '../lib/track'
 import { review, Rating } from '../lib/srs'
 import { compare } from '../lib/score'
 import { browserSttSupported, listen, micErrorFa, speak, type Listener } from '../lib/speech'
@@ -28,13 +29,14 @@ export function buildNightQuiz(cards: StoredCard[], n = 8): Q[] {
       const [explain, wrong] = c.back.split('\n✗ ')
       return { card: c, promptFa: 'این را درست بگو:', cue: wrong?.trim() || explain, answers: [c.front] }
     }
+    if (c.kind === 'grammar') { const a = c.back.split('\n')[0]; return { card: c, promptFa: 'جای خالی را پر کن:', cue: c.front, answers: [a, c.front.replace('___', a)] } }
     return { card: c, promptFa: 'به انگلیسی چه می‌گویی؟', cue: c.back, answers: answersOf(c.front) }
   })
 }
 
 export default function Quiz() {
   const nav = useNav()
-  const qs = useMemo(() => buildNightQuiz(getState().cards), [])
+  const qs = useMemo(() => buildNightQuiz(getState().cards.filter(c => trackOf(c) === trackNow())), [])
   const [i, setI] = useState(0)
   const [val, setVal] = useState('')
   const [checked, setChecked] = useState<null | { ok: boolean; score: number }>(null)
@@ -56,11 +58,7 @@ export default function Quiz() {
   const next = () => {
     const n = i + 1
     setI(n); setVal(''); setChecked(null)
-    if (n >= qs.length) setState(s => {
-      const k = todayKey()
-      const d = s.days[k] ?? { minutes: 0, reviews: 0, talkTurns: 0, pronTries: 0 }
-      s.days[k] = { ...d, minutes: d.minutes + 4, reviews: d.reviews + qs.length, nightQuiz: { right: right, total: qs.length } }
-    })
+    if (n >= qs.length) bumpDay({ minutes: 4, reviews: qs.length }, { right, total: qs.length })
   }
   const mic = async () => {
     if (listening) { lis.current?.stop(); return }
@@ -86,9 +84,9 @@ export default function Quiz() {
               <Card>
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-slate-400">{q.promptFa}</p>
-                  <Pill tone={q.card.kind === 'error' ? 'coral' : 'violet'}>{q.card.kind === 'error' ? 'خطای خودت' : q.card.kind === 'vocab' ? 'واژه' : 'عبارت'}</Pill>
+                  <Pill tone={q.card.kind === 'error' ? 'coral' : 'violet'}>{q.card.kind === 'error' ? 'خطای خودت' : q.card.kind === 'grammar' ? 'گرامر' : q.card.kind === 'vocab' ? 'واژه' : 'عبارت'}</Pill>
                 </div>
-                <p className={`mt-3 text-xl font-bold leading-9 ${q.card.kind === 'error' ? 'en line-through decoration-coral/60' : ''}`}>{q.cue}</p>
+                <p className={`mt-3 text-xl font-bold leading-9 ${q.card.kind === 'error' ? 'en line-through decoration-coral/60' : q.card.kind === 'grammar' ? 'en text-left' : ''}`}>{q.cue}</p>
               </Card>
               <div className="flex gap-2">
                 <input dir="ltr" value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => e.key === 'Enter' && !checked && check()} disabled={!!checked}
@@ -106,6 +104,7 @@ export default function Quiz() {
                       <p className="en text-lg text-mint">{q.answers[0]}</p>
                       <IconBtn label="شنیدن" onClick={() => speak(q.answers[0])}><SpeakerIcon className="h-5 w-5" /></IconBtn>
                     </div>
+                    {q.card.kind === 'grammar' && <p className="mt-2 text-sm leading-7 text-slate-400">{q.card.back.split('\n').slice(1).join(' ')}</p>}
                     {q.card.kind === 'error' && <p className="mt-2 text-sm leading-7 text-slate-400">{q.card.back.split('\n✗ ')[0]}</p>}
                     {q.card.example && <p className="en mt-2 text-sm text-slate-400">{q.card.example}</p>}
                   </Card>

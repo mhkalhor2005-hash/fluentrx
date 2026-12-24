@@ -1,6 +1,7 @@
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Grade } from 'ts-fsrs'
-import type { CardKind, StoredCard } from './types'
-import { setState, uid, getState } from './store'
+import type { CardKind, StoredCard, Track } from './types'
+import { setState, trackNow, uid, getState } from './store'
+import { trackOf } from './track'
 
 const fa = (n: number) => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[+d])
 
@@ -9,11 +10,12 @@ const scheduler = fsrs(generatorParameters({ request_retention: 0.9, enable_fuzz
 
 export { Rating }
 
-export const addCard = (c: { kind: CardKind; front: string; back: string; example?: string; source: string }) => {
-  const exists = getState().cards.some(x => x.front.trim().toLowerCase() === c.front.trim().toLowerCase())
+export const addCard = (c: { kind: CardKind; front: string; back: string; example?: string; source: string; track?: Track }) => {
+  const track = c.track ?? trackNow()
+  const exists = getState().cards.some(x => trackOf(x) === track && x.front.trim().toLowerCase() === c.front.trim().toLowerCase())
   if (exists) return false
   setState(s => {
-    s.cards.push({ ...c, id: uid(), createdAt: new Date().toISOString(), fsrs: createEmptyCard(new Date()) } as StoredCard)
+    s.cards.push({ ...c, track, id: uid(), createdAt: new Date().toISOString(), fsrs: createEmptyCard(new Date()) } as StoredCard)
   })
   return true
 }

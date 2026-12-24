@@ -12,6 +12,7 @@ import { FeedbackCard } from '../components/Feedback'
 import { bumpDay, getState, setState, uid } from '../lib/store'
 import type { LiveFeedback, SessionReport } from '../lib/types'
 import { useNav } from '../nav'
+import { modeTrack } from '../lib/track'
 import Talk, { Report, TypingDots, makeReport, recentCues, saveSessionReport } from './Talk'
 
 type Turn = { role: 'user' | 'assistant'; content: string; done: boolean; typed?: boolean; fb?: LiveFeedback }
@@ -21,7 +22,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   const nav = useNav()
   const [mode] = useState(() => sessionMode(modeId, recentCues()))
   // Coach mode: in free talk Emma points out grammar, pronunciation and more natural phrasing as you go.
-  const [coach] = useState(() => mode.id === 'free' && getState().settings.liveCoach !== false)
+  const [coach] = useState(() => !!mode.coach || (mode.id === 'free' && getState().settings.liveCoach !== false))
   const [turns, setTurns] = useState<Turn[]>([])
   const [state, setLs] = useState<LiveState | 'prep' | 'idle' | 'report'>(mode.prepSeconds ? 'prep' : 'idle')
   const [prepLeft, setPrepLeft] = useState(mode.prepSeconds ?? 0)
@@ -181,7 +182,7 @@ export default function LiveTalk({ modeId }: { modeId: string }) {
   }
 
   if (classic) return <Talk modeId={modeId} preset={mode} />
-  if (state === 'report') return <Report r={report} busy={reportBusy} stage={stage} tips={turns.flatMap(t => (t.fb ? [t.fb] : []))} onClose={() => nav.close()} />
+  if (state === 'report') return <Report r={report} busy={reportBusy} stage={stage} daily={modeTrack(mode.id) === 'daily'} tips={turns.flatMap(t => (t.fb ? [t.fb] : []))} onClose={() => nav.close()} />
 
   const status = state === 'connecting' ? 'در حال وصل شدن…'
     : state === 'speaking' ? 'Emma صحبت می‌کند · وسط حرفش بپر، اشکال ندارد'
